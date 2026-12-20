@@ -85,13 +85,35 @@ describe('widget localization', () => {
 
 describe('widget dictionaries', () => {
   // Extract `<lang>: { key: '…', … }` blocks from the widget source.
-  function dictKeys(lang: string): string[] {
+  function dict(lang: string): Record<string, string> {
     const match = WIDGET_SRC.match(new RegExp(`\\n    ${lang}: \\{([\\s\\S]*?)\\n    \\}`));
     expect(match, `dictionary "${lang}" not found`).not.toBeNull();
-    return [...match![1].matchAll(/^\s+(\w+):/gm)].map((m) => m[1]).sort();
+    return Object.fromEntries(
+      [...match![1].matchAll(/^\s+(\w+): '((?:[^'\\]|\\.)*)'/gm)].map((m) => [m[1], m[2]]),
+    );
   }
+  const placeholders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
 
-  it.each(['it', 'de'])('"%s" defines exactly the English keys', (lang) => {
-    expect(dictKeys(lang)).toEqual(dictKeys('en'));
+  const langs = JSON.parse(
+    WIDGET_SRC.match(/var SUPPORTED_LANGS = (\[[^\]]*\]);/)![1].replace(/'/g, '"'),
+  ) as string[];
+  const others = langs.filter((l) => l !== 'en');
+
+  it('covers every I18N locale', () => {
+    const declared = [...WIDGET_SRC.matchAll(/\n    (\w+): \{/g)].map((m) => m[1]);
+    expect(declared.sort()).toEqual([...langs].sort());
+    expect(others.length).toBeGreaterThan(0);
+  });
+
+  it.each(others)('"%s" defines exactly the English keys', (lang) => {
+    expect(Object.keys(dict(lang)).sort()).toEqual(Object.keys(dict('en')).sort());
+  });
+
+  it.each(others)('"%s" uses the same {placeholders} as English', (lang) => {
+    const en = dict('en');
+    const loc = dict(lang);
+    for (const key of Object.keys(en)) {
+      expect(placeholders(loc[key] ?? ''), key).toEqual(placeholders(en[key]));
+    }
   });
 });

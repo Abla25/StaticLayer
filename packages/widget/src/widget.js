@@ -118,6 +118,7 @@
       pollVoteCountOne: '1 vote',
       pollVoteCountMany: '{n} votes',
       pollLeader: 'Leads by {n} votes',
+      pollLeaderOne: 'Leads by 1 vote',
       pollVoteBtn: 'Vote ({n})',
       pollMultiHint: 'Select one or more options',
       pollChangeVotes: 'Change your votes',
@@ -134,6 +135,7 @@
       sortNewest: 'Newest',
       sortOldest: 'Oldest',
       sortBest: 'Best',
+      sortLabel: 'Sort comments',
       timeNow: 'now',
       timeMinAgo: '{n} min ago',
       timeHourAgo: '{n} h ago',
@@ -178,6 +180,7 @@
       pollVoteCountOne: '1 voto',
       pollVoteCountMany: '{n} voti',
       pollLeader: 'Conduce con {n} voti',
+      pollLeaderOne: 'Conduce con 1 voto',
       pollVoteBtn: 'Vota ({n})',
       pollMultiHint: 'Seleziona una o più opzioni',
       pollChangeVotes: 'Modifica i tuoi voti',
@@ -194,6 +197,7 @@
       sortNewest: 'Più recenti',
       sortOldest: 'Più vecchi',
       sortBest: 'Migliori',
+      sortLabel: 'Ordina i commenti',
       timeNow: 'ora',
       timeMinAgo: '{n} min fa',
       timeHourAgo: '{n} h fa',
@@ -237,7 +241,8 @@
       pollLoadError: 'Umfrage konnte nicht geladen werden',
       pollVoteCountOne: '1 Stimme',
       pollVoteCountMany: '{n} Stimmen',
-      pollLeader: 'Führt mit {n} Stimmen',
+      pollLeader: 'Führt mit {n} Stimmen Vorsprung',
+      pollLeaderOne: 'Führt mit 1 Stimme Vorsprung',
       pollVoteBtn: 'Abstimmen ({n})',
       pollMultiHint: 'Eine oder mehrere Optionen auswählen',
       pollChangeVotes: 'Stimmen ändern',
@@ -254,6 +259,7 @@
       sortNewest: 'Neueste',
       sortOldest: 'Älteste',
       sortBest: 'Beste',
+      sortLabel: 'Kommentare sortieren',
       timeNow: 'gerade eben',
       timeMinAgo: 'vor {n} Min.',
       timeHourAgo: 'vor {n} Std.',
@@ -264,7 +270,7 @@
       readMore: 'Weiterlesen',
       showLess: 'Weniger anzeigen',
       like: 'Gefällt mir',
-      liked: 'Gefällt mir',
+      liked: 'Gefällt Ihnen',
       reply: 'Antworten',
       cancelReply: 'Abbrechen',
       replyPlaceholder: 'Antwort schreiben …',
@@ -611,7 +617,7 @@
       heading.appendChild(count);
       // Thread sort selector (newest / oldest / best) — shown once >1 comment.
       sortSelect = el('select', 'sl-sort');
-      sortSelect.setAttribute('aria-label', t('title') + ' — sort');
+      sortSelect.setAttribute('aria-label', t('sortLabel'));
       [['newest', t('sortNewest')], ['oldest', t('sortOldest')], ['best', t('sortBest')]].forEach(function (opt) {
         var o = document.createElement('option');
         o.value = opt[0];
@@ -1350,7 +1356,7 @@
           // LEADER GAP: "Leads by N votes" summary line.
           if (leader) {
             var gap = rows[0].count - (rows[1] ? rows[1].count : 0);
-            actionsEl.appendChild(el('p', 'sl-poll-lead-info', t('pollLeader').replace('{n}', String(gap))));
+            actionsEl.appendChild(el('p', 'sl-poll-lead-info', gap === 1 ? t('pollLeaderOne') : t('pollLeader').replace('{n}', String(gap))));
           }
           // MULTI + single-vote guard: let the same browser change its votes.
           if (poll.multi && poll.singleVote && poll.status === 'open' && poll.voted) {
