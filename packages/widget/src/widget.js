@@ -923,6 +923,7 @@
         busy = true;
         submit.disabled = true;
         statusEl.textContent = t('solving');
+        var t0 = Date.now();
         fetch(
           endpoint + '/api/comments/challenge?hostContext=' + encodeURIComponent(hostContext) +
           '&articlePath=' + encodeURIComponent(articlePath)
@@ -934,21 +935,23 @@
             });
           })
           .then(function (solved) {
-            return fetch(endpoint + '/api/comments', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                challengeId: solved.challenge.challengeId,
-                hostContext: solved.challenge.hostContext,
-                articlePath: solved.challenge.articlePath,
-                nickname: nickname,
-                body: body,
-                parentId: c.id,
-                difficulty: solved.challenge.difficulty,
-                expiresAt: solved.challenge.expiresAt,
-                signature: solved.challenge.signature,
-                nonce: solved.nonce
-              })
+            return waitForGate(t0).then(function () {
+              return fetch(endpoint + '/api/comments', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  challengeId: solved.challenge.challengeId,
+                  hostContext: solved.challenge.hostContext,
+                  articlePath: solved.challenge.articlePath,
+                  nickname: nickname,
+                  body: body,
+                  parentId: c.id,
+                  difficulty: solved.challenge.difficulty,
+                  expiresAt: solved.challenge.expiresAt,
+                  signature: solved.challenge.signature,
+                  nonce: solved.nonce
+                })
+              });
             });
           })
           .then(function (res) {
