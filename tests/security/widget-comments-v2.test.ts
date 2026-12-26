@@ -49,7 +49,8 @@ function makeDom(html: string, comments: MockComment[]) {
   const dom = new JSDOM(html, { url: 'https://site.example.com/blog/x', runScripts: 'outside-only' });
   const { window } = dom;
 
-  const posted: Array<{ url: string; body: Record<string, unknown> }> = [];
+  const posted: Array<{ url: string; body: Record<string, unknown>; at: number }> = [];
+  const challengeRequests: number[] = [];
   let votes = comments.map((c) => c.votes);
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -58,11 +59,17 @@ function makeDom(html: string, comments: MockComment[]) {
       return { ok: true, status: 200, json: async () => ({ comments }) } as Response;
     }
     if (url.startsWith('https://comments.example.com/api/comments/challenge')) {
+      challengeRequests.push(Date.now());
       return { ok: true, status: 200, json: async () => CHALLENGE } as Response;
+    }
+    if (url === 'https://comments.example.com/api/comments' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      posted.push({ url, body, at: Date.now() });
+      return { ok: true, status: 200, json: async () => ({ comment: { id: 'reply', status: 'pending' } }) } as Response;
     }
     if (url === 'https://comments.example.com/api/comments/vote' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
-      posted.push({ url, body });
+      posted.push({ url, body, at: Date.now() });
       const idx = comments.findIndex((c) => c.id === body.commentId);
       votes[idx] = (votes[idx] || 0) + 1;
       comments[idx].voted = true;
@@ -70,7 +77,7 @@ function makeDom(html: string, comments: MockComment[]) {
     }
     if (url === 'https://comments.example.com/api/comments/flag' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
-      posted.push({ url, body });
+      posted.push({ url, body, at: Date.now() });
       return { ok: true, status: 200, json: async () => ({ ok: true, flagged: true }) } as Response;
     }
     if (url.endsWith('pow-worker.js')) {
@@ -127,7 +134,7 @@ function makeDom(html: string, comments: MockComment[]) {
   } as unknown as typeof Worker;
 
   window.eval(WIDGET_JS);
-  return { dom, posted };
+  return { dom, posted, challengeRequests };
 }
 
 async function flushAsync(): Promise<void> {
@@ -208,6 +215,30 @@ describe('widget comments v2 — sort, pin, time, read-more', () => {
 });
 
 describe('widget comments v2 — like and report', () => {
+  it('waits for the time gate before posting a reply', async () => {
+    const comments: MockComment[] = [
+      { id: 'c1', nickname: 'Alice', body: 'hello', created_at: 100, parent_id: null, is_owner: 0, pinned: false, votes: 0, voted: false },
+    ];
+    const { dom, posted, challengeRequests } = makeDom(
+      `<div id="host" data-staticlayer data-endpoint="https://comments.example.com" data-article-path="/blog/x" data-time-gate-ms="100"></div>`,
+      comments,
+    );
+    await flushAsync();
+    const host = dom.window.document.getElementById('host')!;
+    (host.querySelector('.sl-reply-btn') as HTMLButtonElement).click();
+    const form = host.querySelector('.sl-reply-form') as HTMLFormElement;
+    (form.querySelector('textarea') as HTMLTextAreaElement).value = 'A reply';
+    form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+
+    await new Promise((r) => setTimeout(r, 100));
+    expect(posted).toHaveLength(0);
+    await new Promise((r) => setTimeout(r, 600));
+
+    expect(posted).toHaveLength(1);
+    expect(posted[0].body.parentId).toBe('c1');
+    expect(posted[0].at - challengeRequests[0]!).toBeGreaterThanOrEqual(500);
+  });
+
   it('likes a comment with real PoW and reflects the new count', async () => {
     const comments: MockComment[] = [
       { id: 'c1', nickname: 'Alice', body: 'hello', created_at: 100, parent_id: null, is_owner: 0, pinned: false, votes: 3, voted: false },
