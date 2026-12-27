@@ -29,7 +29,7 @@ listed as **pending** — nothing here is assumed.
 | Claim | Evidence (file) | Notes |
 | --- | --- | --- |
 | Plain-text comments, no raw HTML | `packages/widget/src/widget.js` (`.sl-body` via `textContent`); `tests/security/xss.test.ts` | XSS payload rendered as literal text; no injected nodes |
-| No visitor tracking in the widget | `packages/widget/src/widget.js` (no cookies/storage/fingerprint); `tests/security/no-ip-persistence.test.ts` | structural test |
+| No visitor tracking in the widget | `packages/widget/src/widget.js` (no cookies/fingerprint/analytics; `localStorage` only for the two documented anonymous voter tokens; the server stores only their hash); `tests/security/no-ip-persistence.test.ts` | structural test |
 | No application-level IP persistence | `migrations/*.sql` (no IP columns); `packages/runtime/src/**` (no `cf-connecting-ip`) | `tests/security/no-ip-persistence.test.ts` |
 | Prepared statements only | `packages/runtime/src/comments.ts`, `admin-comments.ts`, `retention.ts`, `challenge.ts` | all D1 access via prepared `stmt.bind()` |
 | PoW challenge signed + single-use | `packages/runtime/src/challenge.ts`, `packages/runtime/src/comments.ts` | HMAC-SHA256, expiry inside signature |

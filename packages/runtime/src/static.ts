@@ -18,6 +18,7 @@ import { SECURITY_HEADERS } from './http.ts';
 
 export const ADMIN_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "worker-src 'self' blob:; connect-src 'self'; form-action 'self'; " +
   "object-src 'none'; base-uri 'none'; frame-ancestors 'none';";
 
 // Public widget assets are intentionally readable from ANY origin (the widget

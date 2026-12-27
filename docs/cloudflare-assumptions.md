@@ -102,8 +102,11 @@
 - **Consequence (architectural)**: rate limiting is an **edge-local
   mitigation**, not a security boundary. The primary protocol-level defenses are
   **PoW + anti-replay** (D1 `used_challenges`), with rate limiting on top.
-  Keys chosen per route (e.g. `challenge:<article_path>`,
-  `login:global`) — NOT raw IPs.
+  Keys are chosen per action class (e.g. `challenge`, `comments`, `login`,
+  `reaction:<article-hash>`) — NOT raw IPs. Most keys are shared by all clients
+  for that action class: this is a deliberate edge-local backstop, so a flood
+  can temporarily rate-limit other clients for the same action until the window
+  resets (accepted; see security audit API-08/L-04).
 
 ## 6. Wrangler configuration
 
@@ -348,7 +351,7 @@ permission names, which satisfies the installer's least-privilege requirement.
 | Anti-replay atomicity | `batch()` = transaction; use `INSERT OR IGNORE` + check `meta.changes` |
 | SQL injection | `.prepare().bind()` only; ordered `?` params |
 | PoW crypto | SHA-256 + HMAC via Web Crypto; own constant-time compare (browser-safe) |
-| Rate limiting | edge-local only; route-scoped keys; never IP-only |
+| Rate limiting | edge-local only; shared per-action-class keys; never IP-only |
 | Wrangler | `wrangler.jsonc`; `d1_databases` + `ratelimits` + `secrets.required` + `triggers.crons` |
 | Migrations | `wrangler d1 migrations create/apply`, `migrations/*.sql` |
 | Cookie | `__Host-` prefix forbids `Domain`; emit `Secure; HttpOnly; SameSite=Strict; Path=/` |

@@ -171,7 +171,7 @@ export async function handleReactionChallenge(request: Request, env: Env): Promi
   let signature: Uint8Array;
   try {
     signature = await signChallenge(
-      { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt, difficulty },
+      { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt, difficulty, purpose: 'reaction' },
       env.POW_SECRET,
     );
   } catch (err) {
@@ -296,6 +296,7 @@ export async function handlePostReaction(request: Request, env: Env): Promise<Re
     challengeId,
     expiresAt: BigInt(expiresAt),
     difficulty,
+    purpose: 'reaction',
   };
   if (!(await verifyChallenge(challenge, signature, env.POW_SECRET))) {
     return json({ error: 'invalid challenge signature' }, 400);

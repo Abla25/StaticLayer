@@ -209,3 +209,50 @@ describe('hosted installer worker — sessions + token connect', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('hosted installer worker — security hardening', () => {
+  it('escapes the OAuth error parameter and sends CSP/security headers', async () => {
+    const payload = '<script>alert(1)</script><img src=x onerror=alert(2)>';
+    const res = await mf.dispatchFetch(
+      `http://installer.local/oauth/callback?error=${encodeURIComponent(payload)}&state=nope`,
+    );
+    expect(res.status).toBe(400);
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    const body = await res.text();
+    expect(body).not.toContain('<script>');
+    expect(body).not.toContain('<img');
+    expect(body).toContain('&lt;script&gt;');
+
+    const home = await mf.dispatchFetch('http://installer.local/');
+    expect(home.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(home.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+  });
+
+  it('sets Secure on the installer session cookie and rejects a state minted for another session', async () => {
+    const startA = await mf.dispatchFetch('http://installer.local/api/start', { redirect: 'manual' });
+    const cookieA = (startA.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const rawCookieA = startA.headers.get('set-cookie') ?? '';
+    expect(rawCookieA).toContain('Secure');
+    expect(rawCookieA).toContain('HttpOnly');
+    expect(rawCookieA).toContain('SameSite=Lax');
+
+    const oauth = await mf.dispatchFetch('http://installer.local/api/oauth/start', {
+      headers: { cookie: cookieA },
+      redirect: 'manual',
+    });
+    expect(oauth.status).toBe(302);
+    const state = new URL(oauth.headers.get('location')!).searchParams.get('state');
+    expect(state).toBeTruthy();
+
+    const startB = await mf.dispatchFetch('http://installer.local/api/start', { redirect: 'manual' });
+    const cookieB = (startB.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const cb = await mf.dispatchFetch(
+      `http://installer.local/oauth/callback?code=attacker-code&state=${encodeURIComponent(state!)}`,
+      { headers: { cookie: cookieB }, redirect: 'manual' },
+    );
+    expect(cb.status).toBe(400);
+    const me = await mf.dispatchFetch('http://installer.local/api/me', { headers: { cookie: cookieB } });
+    expect(await me.json()).toMatchObject({ connected: false });
+  });
+});

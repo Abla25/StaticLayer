@@ -224,11 +224,17 @@ $('deploy').addEventListener('click', async () => {
     if (siteUrl) {
       hostContext = siteUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
     }
+    // Correct embed shape: a host <div data-staticlayer> followed by the
+    // widget <script>. Escape attribute values so quotes in the operator's
+    // own site URL cannot break the snippet.
+    const escAttr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const snippet = [
-      `<script src="${result.endpoint}/widget.js" data-staticlayer`,
-      `  data-endpoint="${result.endpoint}"`,
-      '  data-article-path="/your-article"',
-      `  data-host-context="${hostContext}"></script>`,
+      '<!-- StaticLayer — comments -->',
+      '<div data-staticlayer',
+      `     data-endpoint="${escAttr(result.endpoint)}"`,
+      '     data-article-path="/your-article"',
+      `     data-host-context="${escAttr(hostContext)}"></div>`,
+      `<script src="${escAttr(result.endpoint)}/widget.js" defer></script>`,
     ].join('\n');
     $('snippet').textContent = snippet;
   } catch (err) {

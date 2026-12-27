@@ -1,12 +1,13 @@
 <!-- StaticLayer — Jekyll include. -->
 <!-- Usage: {% include comments.html endpoint="https://comments.example.com" reactions="👍,❤️,🎉" %} -->
-{% assign attrs = "data-staticlayer" %}
-{% assign attrs = attrs | append: ' data-endpoint="' | append: include.endpoint | append: '"' %}
-{% if include.articlePath %}{% assign attrs = attrs | append: ' data-article-path="' | append: include.articlePath | append: '"' %}{% endif %}
-{% if include.reactions %}{% assign attrs = attrs | append: ' data-reactions="' | append: include.reactions | append: '"' %}{% endif %}
-{% if include.pollId %}{% assign attrs = attrs | append: ' data-poll-id="' | append: include.pollId | append: '"' %}{% endif %}
-{% if include.sort %}{% assign attrs = attrs | append: ' data-comments-sort="' | append: include.sort | append: '"' %}{% endif %}
-{% if include.reactionsPosition %}{% assign attrs = attrs | append: ' data-reactions-position="' | append: include.reactionsPosition | append: '"' %}{% endif %}
-{% if include.accent %}{% assign attrs = attrs | append: ' data-accent="' | append: include.accent | append: '"' %}{% endif %}
-<div {{ attrs }}></div>
-<script src="{{ include.endpoint }}/widget.js" defer></script>
+<!-- Attribute values are escaped with the Liquid `escape` filter (never raw HTML from props). -->
+<div data-staticlayer
+  data-endpoint="{{ include.endpoint | escape }}"
+  {% if include.articlePath %}data-article-path="{{ include.articlePath | escape }}"{% endif %}
+  {% if include.reactions %}data-reactions="{{ include.reactions | escape }}"{% endif %}
+  {% if include.pollId %}data-poll-id="{{ include.pollId | escape }}"{% endif %}
+  {% if include.sort %}data-comments-sort="{{ include.sort | escape }}"{% endif %}
+  {% if include.reactionsPosition %}data-reactions-position="{{ include.reactionsPosition | escape }}"{% endif %}
+  {% if include.accent %}data-accent="{{ include.accent | escape }}"{% endif %}
+></div>
+<script src="{{ include.endpoint | escape }}/widget.js" defer></script>

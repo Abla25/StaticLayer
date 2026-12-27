@@ -34,21 +34,30 @@ We will acknowledge receipt and keep you updated on the fix timeline.
 | CSRF binding | Admin mutations require a session-bound token (`X-CSRF-Token`) verified in constant time. |
 | No raw HTML rendering | Comments are plain text; the widget renders exclusively with `textContent`. |
 | Prepared SQL | All database access uses prepared statements + parameter binding. |
-| Secret separation | Exactly 3 secrets with strictly separated roles (`ADMIN_SECRET`, `SESSION_SECRET`, `POW_SECRET`). |
+| Secret separation | Three core secrets with separated roles (`ADMIN_SECRET`, `SESSION_SECRET`, `POW_SECRET`). Optional integrations add `GITHUB_CLIENT_SECRET`; the Telegram bot token is stored in D1 settings. Voter tokens are HMAC-signed with `POW_SECRET`; the OAuth state with `SESSION_SECRET` (no cross-protocol forgery found; see audit). |
 
 ### Privacy constraints
 
-- The public widget does not use visitor tracking cookies, local storage,
-  fingerprinting, or analytics.
+- The public widget sets **no cookies**, uses no fingerprinting or analytics and
+  makes no third-party requests. The only browser storage it uses is two
+  anonymous voter tokens in `localStorage` (`sl-comment-voter-token`,
+  `sl-voter-token`), created on the visitor's first like / guarded poll vote
+  to enforce "one like per comment / one vote per browser". The token is sent
+  to the operator's own Worker, which stores only `sha256(id)` as `voter_hash`
+  on the vote row (never the raw token, never an IP). Operators must disclose
+  this in their privacy policy — see `docs/PRIVACY_POLICY_TEMPLATE.md`.
 - **No application-level IP persistence** — the application database stores no
-  IP addresses, User-Agents, Referers, CF-Ray IDs or persistent visitor IDs.
+  IP addresses, User-Agents, Referers or CF-Ray IDs. The only persistent
+  per-browser value is the pseudonymous `voter_hash` tied to like / poll-vote
+  rows (per-site, not cross-site; no identity).
 - Comment data is stored in the **customer's Cloudflare infrastructure**; no
   centralized StaticLayer comment database is required.
 
 ### Operational controls
 
-- Rate limiting (route-scoped, edge-local backstop — never the sole security
-  boundary).
+- Rate limiting (shared per-action-class key, edge-local backstop — never the
+  sole security boundary; a lockout can delay all clients for one action until
+  the window resets).
 - Request size limits (max body bytes enforced server-side).
 - Challenge retention: challenge TTL 5 minutes; `used_challenges` purged after
   24 hours.

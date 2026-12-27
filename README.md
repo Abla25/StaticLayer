@@ -37,7 +37,7 @@ StaticLayer is a source-available, Cloudflare-native comment system designed for
 | | **Disqus** | **StaticLayer** |
 | --- | --- | --- |
 | **Where your data lives** | Disqus-operated servers (a third-party comment SaaS) | **Your Cloudflare account** (Worker + D1) |
-| **Cookies / tracking** | Uses cookies and analytics on its free tier (see their current policy) | **No cookies, no fingerprinting, no analytics** from the widget |
+| **Cookies / tracking** | Uses cookies and analytics on its free tier (see their current policy) | **No cookies, no fingerprinting, no analytics** from the widget (only the anonymous like/vote voter tokens in localStorage) |
 | **Personal data handled** | Processed by Disqus under their DPA/terms | Minimal: nickname + plain-text comment + timestamp; **no IP persistence** |
 | **Cost** | Free (ad-supported) and paid tiers | **Cloudflare free tier** (Worker + D1) |
 | **License / lock-in** | Proprietary | **Source-available (Elastic License 2.0)**, deterministic protocol |
@@ -56,7 +56,7 @@ StaticLayer is a source-available, Cloudflare-native comment system designed for
 - 🔒 **XSS-safe** — comments are **plain text only** (no Markdown, no HTML). Rendered exclusively with `textContent`.
 - 🔐 **CSRF-safe admin** — session-bound, constant-time-verified tokens.
 - 👤 **Password-less admin sign-in (v1.7)** — optional **"Sign in with GitHub"** via OAuth: free, no credit card, no Zero Trust plan. The GitHub token is used once to read your id and discarded — never stored; the allowlist (`GITHUB_ADMIN_IDS` / `GITHUB_ADMIN_LOGINS`) decides who can open the console. The password stays as a fallback. (Cloudflare Access — "Sign in with Cloudflare" — is also supported.)
-- 🕵️ **No tracking** — the public widget sets no cookies and stores nothing in the browser.
+- 🕵️ **No tracking** — the public widget sets no cookies, runs no analytics and loads nothing from third parties. Its only browser storage is the anonymous voter token used to enforce one like / one vote per browser (see Polls and Likes below).
 - 🔁 **Idempotent, verifiable deploys** — a Desired State Engine observes → plans → applies → verifies. It never fails silently.
 - 🔔 **Telegram alerts (optional)** — get a private notification when a comment awaits moderation; GDPR-minimal (no comment data in the message), configured from the admin panel.
 - 🗳️ **Polls** — StrawPoll-style, privacy-first (no IP, no cookies), PoW-protected votes; optional anonymous **one-vote-per-browser** guard, optional **multi-select** (pick several options, one PoW), ranked results with leader + total-votes chip, and **Change your votes** on guarded multi polls. Created & managed from the admin.
@@ -140,9 +140,10 @@ Votes are anonymous (no IP, no cookies), protected by the same Proof-of-Work + a
 anti-replay as comments, and results are shown as a **ranking** (highest first, #1/#2
 badges) with the **leader highlighted**, a **"Leads by N votes"** gap line and a
 **total-votes chip** in the heading. With the single-vote guard, the server issues an
-**anonymous** token that lives only in the visitor's browser (localStorage) and stores
-only a hash of it — so a returning visitor cannot vote twice, and no personal data ever
-leaves the device.
+**anonymous** token that the widget stores in the visitor's browser (localStorage) and
+sends back to your Worker for verification; the Worker stores only an **SHA-256 hash** of
+it (`voter_hash`) — so a returning visitor cannot vote twice. The token carries no name,
+email, IP or account; the raw token is never stored.
 
 **Multi-select:** visitors pick several options and cast **one vote (a single
 Proof-of-Work)** for the whole set; every chosen option gets +1. On guarded multi polls
@@ -165,7 +166,7 @@ stored.
 
 Beyond plain comments, the widget and admin now offer:
 
-- **Likes** — visitors can like a comment with one anonymous tap (same PoW + anti-replay as everything else). A per-browser guard stores only a hash of an anonymous token, so a returning browser can like each comment once; no personal data, no cookies.
+- **Likes** — visitors can like a comment with one anonymous tap (same PoW + anti-replay as everything else). A per-browser guard keeps an anonymous token in the visitor's browser (localStorage) and stores only its hash on your Worker, so a returning browser can like each comment once; no IP, no cookies, no personal profile.
 - **Thread sort** — `data-comments-sort="newest|oldest|best"` (default newest), with a small selector in the widget heading. **Pinned** comments always stay on top.
 - **Pin** — from the admin (Pin/Unpin on any comment card) to highlight a comment at the top of the thread.
 - **Report** — visitors can flag a comment with a signed proof-of-work; the admin sees the count (⚠ N reports) in moderation. A flag stores only {comment, time} — zero data.

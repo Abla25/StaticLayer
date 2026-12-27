@@ -110,7 +110,7 @@ describe('admin access endpoint', () => {
   });
 
   it('reports configured=true and requires a JWT (401 without one)', async () => {
-    mf = await spawnWorker({}, { CF_ACCESS_TEAM: 'myteam' });
+    mf = await spawnWorker({}, { CF_ACCESS_TEAM: 'myteam', CF_ACCESS_AUD: 'aud-123' });
     const res = await mf.dispatchFetch(`${BASE}/api/admin/access`);
     expect(await res.json()).toEqual({ configured: true });
 
@@ -118,8 +118,21 @@ describe('admin access endpoint', () => {
     expect(login.status).toBe(401);
   });
 
-  it('never issues a session for an invalid/unverifiable JWT', async () => {
+  it('reports configured=false without CF_ACCESS_AUD and refuses login (audience required)', async () => {
     mf = await spawnWorker({}, { CF_ACCESS_TEAM: 'myteam' });
+    const status = await mf.dispatchFetch(`${BASE}/api/admin/access`);
+    expect(await status.json()).toEqual({ configured: false });
+
+    const login = await mf.dispatchFetch(`${BASE}/api/admin/access`, {
+      method: 'POST',
+      headers: { 'Cf-Access-Jwt-Assertion': 'x.y.z' },
+    });
+    expect(login.status).toBe(501);
+    expect(login.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('never issues a session for an invalid/unverifiable JWT', async () => {
+    mf = await spawnWorker({}, { CF_ACCESS_TEAM: 'myteam', CF_ACCESS_AUD: 'aud-123' });
     const login = await mf.dispatchFetch(`${BASE}/api/admin/access`, {
       method: 'POST',
       headers: { 'Cf-Access-Jwt-Assertion': 'x.y.z' },

@@ -20,7 +20,7 @@ export { hasUnpairedSurrogate, utf8EncodeStrict, utf8DecodeStrict } from './utf8
 export { encodeCanonicalPayload, decodeCanonicalPayload, encodeCanonicalPollPayload, encodeCanonicalPollPayloadMulti, encodeCanonicalCommentActionPayload, sortPollOptions, serializeNonce, parseNonce, type CanonicalPayload, type PollCanonicalPayload, type PollMultiCanonicalPayload, type CommentActionCanonicalPayload } from './encoding.ts';
 export { randomBytes, sha256, hmacSha256, constantTimeEqual, verifyHmacSha256 } from './crypto.ts';
 export { bytesToBase64Url, base64UrlToBytes, bytesToHex, hexToBytes } from './base64url.ts';
-export { encodeCanonicalChallenge, signChallenge, verifyChallenge, assertDifficulty, type ChallengeFields, type Secret } from './challenge.ts';
+export { encodeCanonicalChallenge, signChallenge, verifyChallenge, assertDifficulty, type ChallengeFields, type ChallengePurpose, type Secret } from './challenge.ts';
 export { verifyPow, verifyPowFields, mineNonce, minePollNonce, minePollNonceMulti, mineCommentActionNonce, leadingZeroBits, type MineOptions } from './pow.ts';
 
 import { sha256 as sha256Impl } from './crypto.ts';

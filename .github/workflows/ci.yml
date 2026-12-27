@@ -5,12 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: npm
@@ -27,8 +30,8 @@ jobs:
         run: npm run build:site
       - name: Bundle-size check
         run: npm run check:size
-      - name: Dependency audit (high)
-        run: npm audit --audit-level=high || true
-        continue-on-error: true
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Runtime dependencies only: the Worker ships zero external runtime deps,
+      # so this is a real gate (dev-toolchain advisories do not fail CI; they are
+      # tracked separately and updated deliberately).
+      - name: Dependency audit (runtime deps, high)
+        run: npm audit --omit=dev --audit-level=high

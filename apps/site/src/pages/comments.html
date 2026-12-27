@@ -87,7 +87,7 @@
           <li><b>Plain text only</b> — comments are rendered exclusively with <code>textContent</code>: no HTML, no Markdown, no XSS.</li>
           <li><b>Proof-of-Work + atomic anti-replay</b> — every submission solves a signed challenge, consumed exactly once.</li>
           <li><b>Honeypot + time gate</b> — silent bot drops, zero data, on top of the PoW.</li>
-          <li><b>No tracking</b> — no cookies, no IP stored, no fingerprinting. The widget sets nothing in the visitor's browser except (optionally) the anonymous like token.</li>
+          <li><b>No tracking</b> — no cookies, no IP stored, no fingerprinting, no analytics. The widget stores an anonymous like token in the visitor's browser (localStorage) after the first like; your Worker keeps only its hash. Clearing browser storage resets it.</li>
           <li><b>You are the data controller</b> — comments live in your D1 database; export them anytime.</li>
         </ul>
       </article>

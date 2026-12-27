@@ -57,7 +57,7 @@ export interface Env {
    * `Cf-Access-Jwt-Assertion` header instead of the password.
    */
   CF_ACCESS_TEAM?: string;
-  /** Optional Access Application AUID to enforce in the JWT `aud` claim. */
+  /** Access Application AUID enforced in the JWT `aud` claim. REQUIRED when CF_ACCESS_TEAM is set. */
   CF_ACCESS_AUD?: string;
   /** Optional JWKS endpoint override (default https://{team}/cdn-cgi/access/certs). */
   CF_ACCESS_JWKS_URL?: string;
@@ -82,6 +82,11 @@ export interface Env {
   GITHUB_OAUTH_SERVICE?: Fetcher;
   /** Optional update-manifest URL for the admin "Check for updates" tab. */
   UPDATES_URL?: string;
+  /**
+   * Comma-separated exact origins allowed for the manifest `installerUrl`
+   * link. Default (when unset): https://staticlayer-installer.staticlayer.workers.dev.
+   */
+  INSTALLER_ALLOWED_ORIGINS?: string;
 }
 
 export const DEFAULTS = {

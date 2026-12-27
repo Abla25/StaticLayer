@@ -139,17 +139,20 @@ export async function runInstallerDeployWorker(options: {
   const api = new CloudflareApiClient({ accountId: config.accountId, apiToken: options.accessToken });
   const result = await runEngine(api, desired, {
     dryRun: options.input.dryRun,
-    // On a real apply, force a worker re-deploy so code + vars + metadata
-    // (e.g. workers_dev, ALLOWED_ORIGINS, CF_ACCESS_*) always match the latest
-    // desired state. Secrets are preserved (the engine only sets missing ones).
-    force: !options.input.dryRun,
+    // Force the worker re-deploy in BOTH the plan (dry run) and the apply so
+    // the review step truthfully shows that an existing Worker will be
+    // overwritten (code + vars + metadata re-deployed; secrets are preserved).
+    force: true,
   });
 
-  // Only return the admin password when it was ACTUALLY applied (i.e. a
-  // set-secret action ran). On an update/re-run the worker already has the
-  // secrets, the engine skips them, and the newly generated value must NOT be
-  // shown — the operator's existing password stays valid.
-  const secretActuallyApplied = result.actions.some((a) => a.kind === 'set-secret');
+  // Only return the admin password when ADMIN_SECRET itself was ACTUALLY
+  // applied (a set-secret action for that exact secret). If the worker already
+  // had ADMIN_SECRET but other secrets were missing, the engine skips ADMIN
+  // and the newly generated value must NOT be shown — the operator's existing
+  // password stays valid.
+  const adminSecretActuallyApplied = result.actions.some(
+    (a) => a.kind === 'set-secret' && a.secretName === 'ADMIN_SECRET',
+  );
 
   // Publish on *.workers.dev (dedicated subdomain endpoint) after a real apply.
   let workersDevEnabled: boolean | undefined;
@@ -173,7 +176,7 @@ export async function runInstallerDeployWorker(options: {
     // It is never stored, never logged, and never sent anywhere except this
     // one response to the browser that ran the deploy. All other secrets stay
     // server-side and flow exclusively into the Bulk Secrets API.
-    adminSecret: options.input.dryRun || !secretActuallyApplied ? undefined : secretValues.ADMIN_SECRET,
+    adminSecret: options.input.dryRun || !adminSecretActuallyApplied ? undefined : secretValues.ADMIN_SECRET,
     workersDevEnabled,
     workersDevError,
   };

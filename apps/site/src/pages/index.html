@@ -273,7 +273,7 @@
       <div class="feature-tile">
         <span class="k">No visitor tracking</span>
         <h4>Zero cookies, zero fingerprinting</h4>
-        <p>The public widget does not use tracking cookies, local storage, fingerprinting or analytics.</p>
+        <p>The public widget uses no tracking cookies, no fingerprinting and no analytics. To enforce one like / one vote per browser it stores an anonymous voter token in <code>localStorage</code>; your Worker keeps only a hash of it — no IP, no identity.</p>
       </div>
       <div class="feature-tile">
         <span class="k">Anti-spam, no CAPTCHA</span>
@@ -330,7 +330,7 @@
     <div class="sec-cats" style="margin-top:26px;margin-bottom:0">
       <div class="sec-cat"><h3>Public runtime</h3><p>Plain-text comments, prepared SQL, strict input limits.</p><a href="{{BASE}}security.html">Read →</a></div>
       <div class="sec-cat"><h3>Admin authentication</h3><p>Stateless HMAC session, password or GitHub OAuth, absolute TTL.</p><a href="{{BASE}}security.html">Read →</a></div>
-      <div class="sec-cat"><h3>No tracking</h3><p>No visitor cookies, local storage, fingerprinting or analytics.</p><a href="{{BASE}}privacy.html">Read →</a></div>
+      <div class="sec-cat"><h3>No tracking</h3><p>No visitor cookies, no fingerprinting, no analytics; only the anonymous like/vote token in localStorage (server stores a hash).</p><a href="{{BASE}}privacy.html">Read →</a></div>
     </div>
   </div>
 </section>
@@ -365,7 +365,7 @@
     <div class="faq">
       <details><summary>Does StaticLayer host my comments?</summary><p>No. The runtime is deployed in your Cloudflare environment. There is no centralized comment database.</p></details>
       <details><summary>Do visitors need an account or email?</summary><p>No. Visitors just write a nickname and a plain-text comment.</p></details>
-      <details><summary>Does the widget track visitors?</summary><p>No. The public widget does not use tracking cookies, local storage, fingerprinting or analytics.</p></details>
+      <details><summary>Does the widget track visitors?</summary><p>No tracking cookies, fingerprinting or analytics. The only browser storage is an anonymous voter token in localStorage used to enforce one like / one vote per browser (the Worker stores only its hash); no IP or identity is collected.</p></details>
       <details><summary>How long does installation take?</summary><p>About five minutes: one command (or the hosted browser installer), two lines of HTML, and a moderation approval. See the <a href="{{BASE}}install.html">universal guide</a>.</p></details>
     </div>
     <p style="margin-top:28px;text-align:center">

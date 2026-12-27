@@ -66,6 +66,22 @@ describe('base64url (RFC 4648 §5, no padding)', () => {
     );
   });
 
+  it('rejects non-canonical encodings (alternative last-character bits)', () => {
+    // 32 bytes -> 43 base64url chars; the last char carries 2 unused low bits.
+    // Four textual variants decode to the same 32 bytes; only the canonical one
+    // may be accepted (otherwise a challengeId could be replayed 4x).
+    const canonical = A.challengeIdBase64Url;
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const last = alphabet.indexOf(canonical[canonical.length - 1]!);
+    const base = last & 0b111100;
+    const variants = [0, 1, 2, 3].map((low) => canonical.slice(0, -1) + alphabet[base + low]);
+    expect(variants[0]).toBe(canonical);
+    expect(base64UrlToBytes(canonical)).toHaveLength(32);
+    for (const v of variants.slice(1)) {
+      expect(() => base64UrlToBytes(v)).toThrow(/non-canonical/);
+    }
+  });
+
   it('rejects invalid characters and invalid lengths (fail closed)', () => {
     expect(() => base64UrlToBytes('abc+')).toThrow(ProtocolError);
     expect(() => base64UrlToBytes('abc/')).toThrow(ProtocolError);

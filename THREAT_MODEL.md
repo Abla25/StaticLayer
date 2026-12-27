@@ -49,13 +49,17 @@ Browser (visitor)                Customer Cloudflare Worker            Customer 
 4. **No raw HTML rendering** — comments are plain text, `textContent` only.
 5. **Prepared SQL** — no string interpolation.
 6. **Secret separation** — 3 secrets, disjoint roles.
-7. **No visitor tracking** — no cookies/localStorage/sessionStorage/fingerprinting
-   in the public widget; **no application-level IP persistence**.
+7. **No visitor tracking** — no cookies, sessionStorage, fingerprinting or
+   analytics in the public widget. The only browser storage is the two
+   anonymous voter tokens in `localStorage` (`sl-comment-voter-token`,
+   `sl-voter-token`) used for the 1-like / 1-vote-per-browser guard; the server
+   stores only their hash (`voter_hash`) with the vote. **No application-level
+   IP persistence.**
 8. **Never silent** — the deploy engine re-verifies live state after apply.
 
 ## Operational controls
 
-- Route-scoped rate limiting (challenge/comments/login).
+- Route-category rate limiting (challenge/comments/login; shared key per action class, edge-local backstop).
 - Request size caps (`MAX_REQUEST_BYTES`, default 64 KB).
 - Retention: challenge TTL 5 min; `used_challenges` purge 24 h.
 - Daily cron; failures propagate.

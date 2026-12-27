@@ -12,6 +12,34 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security hardening (2026-12 audit)
+- **Anti-replay (High)** — canonical base64url decoding: `challengeId`/`signature`
+  aliases that decoded to the same bytes are rejected (one PoW = one action).
+- **Challenge scope (Medium)** — the challenge signature now commits to its
+  endpoint/purpose (`comment` / `reaction` / `poll`), and expiry is enforced on
+  every action (comment flag, like, poll vote). A comment challenge can no
+  longer be replayed into reactions to bypass difficulty escalation.
+- **Installer (High)** — the OAuth error page no longer reflects attacker HTML;
+  CSP + `nosniff` + `X-Frame-Options` + `Referrer-Policy` are sent, cookies are
+  `Secure`, the OAuth `state` is bound to the session that started the flow, and
+  the dry-run plan shows the forced re-deploy the apply performs. The local
+  installer binds to `127.0.0.1` by default (`STATICLAYER_HOST` to override).
+- **Demo purge** — the nightly reset now clears reactions, likes, flags, polls
+  and poll votes too (not only comments).
+- **Comment deletion** — deleting a comment also deletes its likes and reports
+  (no orphan `voter_hash` rows).
+- **Privacy docs** — SECURITY/THREAT_MODEL/site/README and the operator privacy
+  policy template now describe the anonymous like/vote tokens in `localStorage`
+  and the server-side `voter_hash` accurately.
+- **Admin** — empty `ADMIN_SECRET` fails closed; Cloudflare Access requires
+  `CF_ACCESS_AUD`; update-manifest `installerUrl` is restricted to `https` and
+  an allowlisted origin; admin CSP allows `worker-src blob:` for the live
+  preview and `form-action 'self'`; installer POSTs require JSON content-type.
+- **Integrations** — Astro/Hugo/Jekyll templates no longer build raw HTML from
+  prop values (attribute escaping via the template engine).
+- **CI** — runtime-dependency audit is a real gate (`npm audit --omit=dev`),
+  workflow permissions are explicit.
+
 ### German localization (widget)
 - **`data-lang="de"`** — full German dictionary for comments, reactions and
   polls; `auto` now also detects German from the browser language

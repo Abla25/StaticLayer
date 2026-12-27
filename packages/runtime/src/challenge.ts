@@ -44,7 +44,7 @@ export async function handleChallenge(request: Request, env: Env): Promise<Respo
   let signature: Uint8Array;
   try {
     signature = await signChallenge(
-      { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt, difficulty },
+      { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt, difficulty, purpose: 'comment' },
       env.POW_SECRET,
     );
   } catch (err) {

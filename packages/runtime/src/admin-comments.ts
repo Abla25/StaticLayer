@@ -173,12 +173,16 @@ export async function handleAdminBulkComments(request: Request, env: Env): Promi
   const paths = affected.map((r) => r.article_path);
 
   if (action === 'delete') {
-    const result = await env.DB
-      .prepare(`DELETE FROM comments WHERE id IN (${placeholders})`)
-      .bind(...cleanIds)
-      .run();
+    // Delete the dependent vote/flag rows in the SAME batch as the comments:
+    // otherwise their voter_hash values survive a comment deletion (data
+    // minimisation / erasure) and linger as orphans.
+    const result = await env.DB.batch([
+      env.DB.prepare(`DELETE FROM comment_votes WHERE comment_id IN (${placeholders})`).bind(...cleanIds),
+      env.DB.prepare(`DELETE FROM comment_flags WHERE comment_id IN (${placeholders})`).bind(...cleanIds),
+      env.DB.prepare(`DELETE FROM comments WHERE id IN (${placeholders})`).bind(...cleanIds),
+    ]);
     for (const p of paths) await purgeCommentsList(p);
-    return json({ ok: true, changes: result.meta.changes });
+    return json({ ok: true, changes: result[2]?.meta.changes ?? 0 });
   }
   const status = action === 'approve' ? 'approved' : 'pending';
   const result = await env.DB
@@ -329,8 +333,14 @@ export async function handleAdminDeleteComment(
     return json({ error: 'comment not found' }, 404);
   }
 
-  const result = await env.DB.prepare('DELETE FROM comments WHERE id = ?').bind(id).run();
-  if (result.meta.changes === 0) {
+  // Cascade the dependent votes/flags in one batch so no orphan voter_hash
+  // rows remain after erasing a comment.
+  const [, , result] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM comment_votes WHERE comment_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM comment_flags WHERE comment_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM comments WHERE id = ?').bind(id),
+  ]);
+  if ((result?.meta.changes ?? 0) === 0) {
     return json({ error: 'comment not found' }, 404);
   }
   await purgeCommentsList(target.article_path);

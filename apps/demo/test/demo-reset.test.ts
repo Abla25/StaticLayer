@@ -110,4 +110,28 @@ describe('demo daily purge', () => {
       .all();
     expect(rows.results.map((r) => r.id)).toContain(DEMO_WELCOME.id);
   });
+
+  it('also purges reactions, likes, flags, polls and poll votes (no visitor activity survives)', async () => {
+    await seedComment('c1', 'approved');
+    const now = Math.floor(Date.now() / 1000);
+    await db.prepare('INSERT INTO reactions (id, article_path, reaction, created_at) VALUES (?, ?, ?, ?)')
+      .bind('r1', '/demo', '👍', now).run();
+    await db.prepare('INSERT INTO comment_votes (id, comment_id, created_at, challenge_id, voter_hash) VALUES (?, ?, ?, ?, ?)')
+      .bind('v1', 'c1', now, 'ch-v1', 'hash-v1').run();
+    await db.prepare('INSERT INTO comment_flags (id, comment_id, created_at, challenge_id) VALUES (?, ?, ?, ?)')
+      .bind('f1', 'c1', now, 'ch-f1').run();
+    await db.prepare('INSERT INTO polls (id, article_path, question, options, multi, single_vote, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind('p1', '/demo', 'Q?', JSON.stringify(['A', 'B']), 0, 1, 'open', now).run();
+    await db.prepare('INSERT INTO poll_votes (id, poll_id, option, created_at, challenge_id, voter_hash) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind('pv1', 'p1', 'A', now, 'ch-pv1', 'hash-pv1').run();
+
+    const { deleted } = await demoDailyReset(db);
+    expect(deleted).toBe(1);
+    for (const table of ['reactions', 'comment_votes', 'comment_flags', 'polls', 'poll_votes']) {
+      const row = await db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).first<{ c: number }>();
+      expect(row?.c, `${table} must be empty after the nightly purge`).toBe(0);
+    }
+    const comments = await db.prepare('SELECT id FROM comments').all();
+    expect(comments.results.map((r) => r.id)).toEqual([DEMO_WELCOME.id]);
+  });
 });

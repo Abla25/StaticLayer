@@ -27,6 +27,7 @@
         <ul>
           <li>Comment ID, article path, nickname, comment body (plain text), status, timestamp.</li>
           <li>Reaction ID, article path, reaction, timestamp — anonymous events (no user identifier, no IP).</li>
+          <li>Like and poll-vote rows; with the per-browser guard, rows also carry a <b>SHA-256 hash</b> of an anonymous browser token (<code>voter_hash</code>) — no IP, no identity, no cross-site identifier.</li>
           <li>Consumed challenge identifiers (temporary, purged after 24 hours) for anti-replay.</li>
         </ul>
 
@@ -34,7 +35,7 @@
         <ul>
           <li>No IP addresses — <b>no application-level IP persistence</b>.</li>
           <li>No User-Agent, Referer, CF-Ray or fingerprint data.</li>
-          <li>No persistent visitor identifiers; the public widget sets no visitor cookies and uses no local storage.</li>
+          <li>No IP, no cookies, no fingerprinting, no analytics, no cross-site identifiers. To enforce one like / one vote per browser, the public widget stores an <b>anonymous</b> token in the visitor's browser <code>localStorage</code> (<code>sl-comment-voter-token</code>, <code>sl-voter-token</code>) and sends it to the site's Worker; the Worker stores only a SHA-256 hash of it. Clearing browser storage resets it. Operators must disclose this in their privacy policy.</li>
           <li><b>No content scanning for anti-spam</b> — the honeypot and the 3-second time gate are behavioural checks only: they never read, store or persist comment text or personal data.</li>
         </ul>
 
@@ -52,13 +53,13 @@
         <p>If you enable <b>Telegram alerts</b> in the admin, the Worker sends a message to <b>your</b> Telegram chat when a comment enters the moderation queue. The message contains <b>no comment data</b> — only "a new comment awaits moderation" plus a link to your admin console. Telegram receives only that notification (a data processor of the owner's choosing); the bot token and chat id are stored in your private D1 database. Alerts are off by default.</p>
 
         <h2>Polls (optional)</h2>
-        <p>If you create a <b>poll</b>, a vote stores only the poll id, the chosen option and a timestamp — anonymous, no IP, no cookie. The optional <b>one vote per browser</b> guard issues an <b>anonymous</b> token that lives only in the visitor's browser and stores only a <b>hash</b> of it on your D1; no personal data is collected or transmitted.</p>
+        <p>If you create a <b>poll</b>, a vote stores only the poll id, the chosen option and a timestamp — anonymous, no IP, no cookie. The optional <b>one vote per browser</b> guard issues an <b>anonymous</b> token that the widget stores in the visitor's browser (<code>localStorage</code>) and sends to your Worker for verification; your D1 stores only a <b>SHA-256 hash</b> of it with the vote. No IP, name or account is involved; the raw token is never stored.</p>
 
         <h2>Nested replies</h2>
         <p>Replies store the same fields as comments plus the <b>id of the parent comment</b> (only a routing reference, never a new data type). No additional personal data.</p>
 
-        <h2>Comment likes (v1.6, optional by default)</h2>
-        <p>Each like is an anonymous event (comment id, timestamp, challenge id). The <b>per-browser guard</b> issues an <b>anonymous</b> token that lives only in the visitor's browser and stores only a <b>hash</b> of it on your D1 — same pattern as poll single-vote. No personal data; the widget recognises "this browser already liked this comment" locally.</p>
+        <h2>Comment likes (v1.6)</h2>
+        <p>Each like is an anonymous event (comment id, timestamp, challenge id). On the first like, the <b>per-browser guard</b> issues an <b>anonymous</b> token that the widget stores in the visitor's browser (<code>localStorage</code>, key <code>sl-comment-voter-token</code>) and sends to your Worker; your D1 stores only a <b>SHA-256 hash</b> of it with the like — same pattern as the poll single-vote guard. No IP, name or account is involved; the widget recognises "this browser already liked this comment" via that token.</p>
 
         <h2>Visitor reports (v1.6)</h2>
         <p>A visitor <b>Report</b> stores only the flagged comment id and a timestamp — no reason text, no identity, no IP. It is a count that surfaces in your moderation queue; you decide what to do.</p>

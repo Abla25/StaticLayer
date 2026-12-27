@@ -143,5 +143,44 @@ describe('installer web flow', () => {
     const html = await index.text();
     expect(html).toContain('id="continue-local"');
     expect(html).toContain('id="api-token"');
+    // The installer HTML carries a strict CSP + browser hardening headers.
+    expect(index.headers.get('content-security-policy')).toContain("default-src 'self'");
+    expect(index.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(index.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(index.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+  });
+
+  it('escapes the OAuth error parameter (no reflected XSS) and sends CSP', async () => {
+    const payload = '<script>alert(1)</script><img src=x onerror=alert(2)>';
+    const res = await realFetch(`${base}/oauth/callback?error=${encodeURIComponent(payload)}&state=nope`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+    const body = await res.text();
+    expect(body).not.toContain('<script>');
+    expect(body).not.toContain('<img');
+    expect(body).toContain('&lt;script&gt;');
+    expect(body).toContain('&lt;img');
+  });
+
+  it('rejects an OAuth state minted for a different session (account-confusion fix)', async () => {
+    const cookieA = await localSessionCookie();
+    const start = await realFetch(`${base}/api/oauth/start`, {
+      headers: { cookie: cookieA },
+      redirect: 'manual',
+    });
+    expect(start.status).toBe(302);
+    const state = new URL(start.headers.get('location')!).searchParams.get('state');
+    expect(state).toBeTruthy();
+
+    // Session B presents the state that was minted for session A.
+    const cookieB = await localSessionCookie();
+    const cb = await realFetch(`${base}/oauth/callback?code=attacker-code&state=${encodeURIComponent(state!)}`, {
+      headers: { cookie: cookieB },
+      redirect: 'manual',
+    });
+    expect(cb.status).toBe(400);
+    const me = await realFetch(`${base}/api/me`, { headers: { cookie: cookieB } });
+    expect(await me.json()).toMatchObject({ connected: false });
   });
 });

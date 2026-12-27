@@ -4,10 +4,12 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Structural evidence for SECURITY_AUDIT_REPORT.md —
- * "No App-Level IP Persistence":
+ * Structural evidence for the privacy claims in SECURITY.md / THREAT_MODEL.md:
  *   1. The D1 schema declares NO IP/geo/fingerprint columns.
  *   2. The public widget source uses `textContent` and NEVER `innerHTML`.
+ *   3. The only browser storage the widget uses is the two documented anonymous
+ *      voter tokens in localStorage (sl-comment-voter-token / sl-voter-token);
+ *      no cookies, no sessionStorage, no IndexedDB.
  * (Pure static checks — no worker is spawned.)
  */
 
@@ -46,6 +48,27 @@ describe('No application-level IP persistence (structural)', () => {
     expect(src).not.toMatch(/\.innerHTML\s*=/);
     expect(src).not.toMatch(/insertAdjacentHTML/);
     expect(src).not.toMatch(/document\.write/);
+  });
+
+  it('the widget uses localStorage only for the two documented anonymous voter tokens', () => {
+    const src = readFileSync(WIDGET_SRC, 'utf8');
+    // No cookies / sessionStorage / IndexedDB / fingerprint-style storage.
+    expect(src).not.toMatch(/document\.cookie\s*=/);
+    // Check for actual usage (the words may appear in explanatory comments).
+    expect(src).not.toMatch(/\bsessionStorage\s*[.[]/);
+    expect(src).not.toMatch(/\bindexedDB\s*[.[]/);
+    // Exactly the two documented token keys are present.
+    const keys = [...src.matchAll(/['"](sl-[a-z-]+-token)['"]/g)].map((m) => m[1]);
+    expect(new Set(keys)).toEqual(new Set(['sl-voter-token', 'sl-comment-voter-token']));
+    // Only those two variables are read/written via localStorage.
+    const calls = [...src.matchAll(/localStorage\.(getItem|setItem)\(([^,)]+)/g)].map((m) => [
+      m[1],
+      m[2]!.trim(),
+    ]);
+    expect(calls.length).toBe(4);
+    for (const [, key] of calls) {
+      expect(['voterKey', 'commentVoterKey']).toContain(key);
+    }
   });
 
   it('the runtime never reads the client IP header (no cf-connecting-ip usage)', () => {

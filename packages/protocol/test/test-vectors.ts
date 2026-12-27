@@ -41,9 +41,9 @@ export const VECTORS = {
     canonicalChallengeHex:
       '01000b6578616d706c652e636f6d00112f626c6f672f68656c6c6f2d776f726c64' +
       '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f0000000065ec87' +
-      '8010',
-    challengeSignatureHex: '0a4dc5693ecb04388619cda211f26d11302550ea5676b275d29b9bb3847be241',
-    challengeSignatureBase64Url: 'Ck3FaT7LBDiGGc2iEfJtETAlUOpWdrJ10pubs4R74kE',
+      '801001',
+    challengeSignatureHex: 'c0f46e17055c3da7fe4f360aeec1ce4a70a5f7f90b27fcd2e9e8e5f73096c483',
+    challengeSignatureBase64Url: 'wPRuFwVcPaf-TzYK7sHOSnCl9_kLJ_zS6ejl9zCWxIM',
   },
 
   /** Vector B — boundary lengths (host=255, path=255, nickname=50, body=3000 bytes). */
