@@ -37,6 +37,29 @@ import type { ExportedHandler } from '@cloudflare/workers-types';
 const SESSION_TTL_MS = 30 * 60 * 1000;
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
+/** Escape untrusted text before interpolating it into HTML. */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Strict CSP + browser hardening for every HTML response of the installer. */
+const HTML_SECURITY_HEADERS: Record<string, string> = {
+  'content-security-policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'SAMEORIGIN',
+  'referrer-policy': 'no-referrer',
+};
+const ASSET_SECURITY_HEADERS: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+};
+
 interface Session {
   accessToken: string;
   tokenKind: 'oauth' | 'token' | '';
@@ -142,7 +165,7 @@ function json(data: unknown, status = 200): Response {
 function html(status: number, body: string): Response {
   return new Response(body, {
     status,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...HTML_SECURITY_HEADERS },
   });
 }
 
@@ -150,7 +173,21 @@ function redirect(location: string, extraHeaders: Record<string, string> = {}): 
   return new Response(null, { status: 302, headers: { location, ...extraHeaders } });
 }
 
+/** POST endpoints require JSON (cross-site HTML forms cannot send it) and, when
+ *  a browser supplies Origin, it must match this worker's origin. */
+function isJsonRequest(request: Request): boolean {
+  return (request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json');
+}
+function isSameOriginRequest(request: Request, url: URL): boolean {
+  const origin = request.headers.get('origin');
+  if (!origin) return true; // non-browser clients (tests, curl) send no Origin
+  return origin === url.origin;
+}
+
 async function readJson(request: Request, capBytes: number): Promise<Record<string, unknown> | null> {
+  // Reject declared-oversized bodies BEFORE buffering them in memory.
+  const declared = Number(request.headers.get('content-length') ?? '');
+  if (Number.isFinite(declared) && declared > capBytes) return null;
   let text: string;
   try {
     text = await request.text();
@@ -192,14 +229,14 @@ const worker: ExportedHandler<Env> = {
       const body = INDEX_HTML.replaceAll('https://staticlayer.github.io/staticlayer/', env.STATICLAYER_SITE_BASE)
         .replaceAll('https://github.com/staticlayer/staticlayer', env.STATICLAYER_REPO_URL);
       return new Response(body, {
-        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...HTML_SECURITY_HEADERS },
       });
     }
     if (url.pathname === '/app.js') {
-      return new Response(APP_JS, { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-store' } });
+      return new Response(APP_JS, { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-store', ...ASSET_SECURITY_HEADERS } });
     }
     if (url.pathname === '/nav.js') {
-      return new Response(NAV_JS, { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-store' } });
+      return new Response(NAV_JS, { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-store', ...ASSET_SECURITY_HEADERS } });
     }
     if (url.pathname === '/icon.png') {
       return new Response(brandIconBuffer(), {
@@ -230,9 +267,12 @@ const worker: ExportedHandler<Env> = {
       const got = await getSession(request, env);
       if (!got) return json({ error: 'unauthorized — start the installer first' }, 401);
       const state = newSessionId();
-      await env.SESSIONS.put(`o:${state}`, String(Date.now() + OAUTH_STATE_TTL_MS), {
-        expirationTtl: Math.ceil(OAUTH_STATE_TTL_MS / 1000),
-      });
+      // Bind the OAuth state to the session that initiated the flow.
+      await env.SESSIONS.put(
+        `o:${state}`,
+        JSON.stringify({ sid: got.id, exp: Date.now() + OAUTH_STATE_TTL_MS }),
+        { expirationTtl: Math.ceil(OAUTH_STATE_TTL_MS / 1000) },
+      );
       const authorizeUrl = buildAuthorizeUrl({
         clientId: requireEnv(env, 'STATICLAYER_CLIENT_ID'),
         redirectUri: requireEnv(env, 'STATICLAYER_REDIRECT_URI'),
@@ -244,11 +284,29 @@ const worker: ExportedHandler<Env> = {
       const state = url.searchParams.get('state') ?? '';
       const code = url.searchParams.get('code') ?? '';
       const error = url.searchParams.get('error');
-      const stateExpRaw = await env.SESSIONS.get(`o:${state}`);
-      await env.SESSIONS.delete(`o:${state}`);
-      if (error) return html(400, `<h1>Autorizzazione rifiutata</h1><p>${error}</p>`);
-      const stateExp = stateExpRaw ? Number(stateExpRaw) : 0;
-      if (!stateExp || stateExp <= Date.now() || !code) {
+      if (error) {
+        if (state) await env.SESSIONS.delete(`o:${state}`);
+        // Never reflect the raw OAuth error into HTML (attacker-controlled).
+        return html(400, `<h1>Autorizzazione rifiutata</h1><p>${escapeHtml(error)}</p>`);
+      }
+      // Check the session FIRST; the state must belong to that same session.
+      const got = await getSession(request, env);
+      if (!got) return html(401, '<h1>Sessione scaduta</h1><p>Riavvia il flusso.</p>');
+      const stateRaw = state ? await env.SESSIONS.get(`o:${state}`) : null;
+      if (state) await env.SESSIONS.delete(`o:${state}`);
+      let stateRecord: { sid?: unknown; exp?: unknown } | null = null;
+      try {
+        stateRecord = stateRaw ? (JSON.parse(stateRaw) as { sid?: unknown; exp?: unknown }) : null;
+      } catch {
+        stateRecord = null;
+      }
+      if (
+        !stateRecord ||
+        stateRecord.sid !== got.id ||
+        typeof stateRecord.exp !== 'number' ||
+        stateRecord.exp <= Date.now() ||
+        !code
+      ) {
         return html(400, '<h1>Stato OAuth non valido o scaduto</h1><p>Riprova.</p>');
       }
       let exchanged: { accessToken: string; expiresIn?: number };
@@ -260,10 +318,8 @@ const worker: ExportedHandler<Env> = {
           code,
         });
       } catch (err) {
-        return html(502, `<h1>Token exchange fallito</h1><p>${(err as Error).message}</p>`);
+        return html(502, `<h1>Token exchange fallito</h1><p>${escapeHtml((err as Error).message)}</p>`);
       }
-      const got = await getSession(request, env);
-      if (!got) return html(401, '<h1>Sessione scaduta</h1><p>Riavvia il flusso.</p>');
       got.session.accessToken = exchanged.accessToken;
       got.session.tokenKind = 'oauth';
       got.session.expiresAt = Math.min(Date.now() + SESSION_TTL_MS, Date.now() + (exchanged.expiresIn ?? SESSION_TTL_MS) * 1000);
@@ -286,6 +342,9 @@ const worker: ExportedHandler<Env> = {
 
     /* API token connect (no OAuth needed) */
     if (url.pathname === '/api/token/connect' && request.method === 'POST') {
+      if (!isJsonRequest(request) || !isSameOriginRequest(request, url)) {
+        return json({ error: 'forbidden content-type or origin' }, 403);
+      }
       const got = await getSession(request, env);
       if (!got) return json({ error: 'unauthorized — start the installer first' }, 401);
       const body = await readJson(request, 8192);
@@ -323,6 +382,9 @@ const worker: ExportedHandler<Env> = {
 
     /* deploy */
     if (url.pathname === '/api/deploy' && request.method === 'POST') {
+      if (!isJsonRequest(request) || !isSameOriginRequest(request, url)) {
+        return json({ error: 'forbidden content-type or origin' }, 403);
+      }
       const got = await getSession(request, env);
       if (!got || !got.session.accessToken) {
         return json({ error: 'unauthorized — connect your Cloudflare account first' }, 401);

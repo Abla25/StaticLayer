@@ -44,7 +44,7 @@ describe('installer deploy — dry run', () => {
     expect(api.workers.size).toBe(0);
   });
 
-  it('reports alreadyInSync when the account already matches', async () => {
+  it('shows the forced re-deploy in the plan when the account already matches (plan mirrors apply)', async () => {
     const api = makeApi();
     api.databases.push({ id: 'd1-1', name: 'pc-db' });
     api.workers.add('pc');
@@ -56,8 +56,31 @@ describe('installer deploy — dry run', () => {
       workerCode: WORKER_CODE,
       generateSecrets: fixedSecrets,
     });
-    expect(result.alreadyInSync).toBe(true);
-    expect(result.actions).toEqual([]);
+    // The apply always force-redeploys an existing Worker, so the plan must
+    // say so instead of "already in sync" (security audit INF-03).
+    expect(result.alreadyInSync).toBe(false);
+    expect(result.actions).toEqual(['Deploy Worker "pc" (forced re-deploy)']);
+    expect(api.deployCalls).toBe(0);
+  });
+
+  it('does not show a freshly generated ADMIN_SECRET when only other secrets were applied', async () => {
+    const api = makeApi();
+    api.databases.push({ id: 'd1-1', name: 'pc-db' });
+    api.workers.add('pc');
+    // Worker already has ADMIN_SECRET, but SESSION/POW are missing.
+    api.secrets.set('pc', new Set(['ADMIN_SECRET']));
+    const result = await runInstallerDeploy({
+      accessToken: 'tok-1',
+      input: { ...baseInput, workerName: 'pc', databaseName: 'pc-db', dryRun: false },
+      apiFactory: () => api,
+      workerCode: WORKER_CODE,
+      generateSecrets: fixedSecrets,
+    });
+    // SESSION_SECRET + POW_SECRET were bound, ADMIN_SECRET was not → no
+    // newly generated admin password may be displayed (audit INF-08).
+    expect(result.actions).toContain('Bind secret "SESSION_SECRET" to "pc"');
+    expect(result.actions).not.toContain('Bind secret "ADMIN_SECRET" to "pc"');
+    expect(result.adminSecret).toBeUndefined();
   });
 
   it('pre-configures Cloudflare Access vars when a team is provided', async () => {

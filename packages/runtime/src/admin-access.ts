@@ -145,9 +145,15 @@ export async function verifyAccessJwt(
   return { ok: true, email };
 }
 
-/** GET /api/admin/access — is "Sign in with Cloudflare" configured? */
+/**
+ * GET /api/admin/access — is "Sign in with Cloudflare" configured?
+ *
+ * Both the team and the Access application audience (`CF_ACCESS_AUD`) are
+ * required: without an audience check a token minted for any other Access app
+ * of the same team would be accepted (see security audit API-07).
+ */
 export function handleAdminAccessStatus(request: Request, env: Env): Response {
-  return json({ configured: teamDomain(env) !== null });
+  return json({ configured: teamDomain(env) !== null && !!env.CF_ACCESS_AUD?.trim() });
 }
 
 /** POST /api/admin/access — verify the Cf-Access-Jwt-Assertion and log in. */
@@ -157,6 +163,10 @@ export async function handleAdminAccessLogin(request: Request, env: Env): Promis
 
   const team = teamDomain(env);
   if (!team) return json({ error: 'cloudflare access is not configured' }, 501);
+  // Enforce the Access application audience: never accept a JWT without a
+  // configured `aud` (tokens for other apps of the same team would pass).
+  const audience = env.CF_ACCESS_AUD?.trim();
+  if (!audience) return json({ error: 'cloudflare access requires CF_ACCESS_AUD' }, 501);
 
   const token = request.headers.get('Cf-Access-Jwt-Assertion') ?? '';
   if (!token) return json({ error: 'no access token' }, 401);
@@ -172,7 +182,7 @@ export async function handleAdminAccessLogin(request: Request, env: Env): Promis
   const verified = await verifyAccessJwt(token, {
     jwks: keys,
     issuer: `https://${team}`,
-    audience: env.CF_ACCESS_AUD?.trim() || undefined,
+    audience,
   });
   if (!verified.ok) return json({ error: `invalid access token: ${verified.reason}` }, 401);
 

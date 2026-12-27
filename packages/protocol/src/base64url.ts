@@ -35,8 +35,14 @@ export function bytesToBase64Url(bytes: Uint8Array): string {
 }
 
 /**
- * Strict base64url (no padding) decoder. Rejects padding, whitespace and any
- * character outside the base64url alphabet (fail closed).
+ * Strict, CANONICAL base64url (no padding) decoder. Rejects padding,
+ * whitespace, non-alphabet characters AND non-canonical encodings (the unused
+ * low bits of the final character must be zero).
+ *
+ * Canonical-only is security-relevant: `challengeId` is used as an anti-replay
+ * database key. A lenient decoder accepts up to 4 different strings for the
+ * same 32 bytes (same signature/PoW), which would multiply one Proof-of-Work
+ * into multiple accepted actions (issue #6 security audit, H-01).
  */
 export function base64UrlToBytes(input: string): Uint8Array {
   if (input.length === 0) return new Uint8Array(0);
@@ -64,7 +70,13 @@ export function base64UrlToBytes(input: string): Uint8Array {
       out.push((buffer >> bits) & 0xff);
     }
   }
-  return new Uint8Array(out);
+  const bytes = new Uint8Array(out);
+  // Re-encode and compare: rejects non-canonical trailing bits so that each
+  // byte string has exactly one accepted textual representation.
+  if (bytesToBase64Url(bytes) !== input) {
+    throw new ProtocolError('non-canonical base64url encoding');
+  }
+  return bytes;
 }
 
 /** Hex encoding (lowercase) — used for test vectors and debugging only. */

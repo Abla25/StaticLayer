@@ -56,5 +56,6 @@ export const SESSION_COOKIE = 'SLSession';
 export async function sessionCookieHeader(sessionId: string, secret: string, maxAgeMs = SESSION_TTL_MS): Promise<string> {
   const value = await signSessionValue(sessionId, secret);
   const maxAgeSec = Math.floor(maxAgeMs / 1000);
-  return `${SESSION_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}`;
+  // Hosted installer is HTTPS-only: mark the cookie Secure (and HttpOnly/Lax).
+  return `${SESSION_COOKIE}=${value}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}`;
 }

@@ -12,6 +12,20 @@ import { utf8EncodeStrict } from './utf8.ts';
  * fields echoed back by the client plus the signature, which is recomputed
  * with `POW_SECRET`.
  */
+/**
+ * The scope a challenge was issued for. It is covered by the challenge
+ * signature, so a challenge obtained from one endpoint (e.g. the cheap
+ * comment challenge) cannot be replayed into another endpoint (e.g. a
+ * reaction whose difficulty has escalated). See H-03 / API-04.
+ */
+export type ChallengePurpose = 'comment' | 'reaction' | 'poll';
+
+const CHALLENGE_PURPOSE_BYTE: Record<ChallengePurpose, number> = {
+  comment: 1,
+  reaction: 2,
+  poll: 3,
+};
+
 export interface ChallengeFields {
   version: number;
   hostContext: string;
@@ -19,6 +33,7 @@ export interface ChallengeFields {
   challengeId: Uint8Array; // exactly CHALLENGE_ID_BYTES
   expiresAt: bigint; // unix seconds (uint64)
   difficulty: number; // leading-zero bits required by verifyPow
+  purpose: ChallengePurpose; // endpoint/action scope, signed
 }
 
 export type Secret = string | Uint8Array;
@@ -39,6 +54,7 @@ export type Secret = string | Uint8Array;
  *   ...     32    challenge_id     raw
  *   ...     8     expires_at       uint64 BE (unix seconds)
  *   ...     1     difficulty       uint8
+ *   ...     1     purpose          uint8 (1=comment, 2=reaction, 3=poll)
  */
 export function encodeCanonicalChallenge(c: ChallengeFields): Uint8Array {
   if (c.version !== PROTOCOL_VERSION) {
@@ -59,8 +75,12 @@ export function encodeCanonicalChallenge(c: ChallengeFields): Uint8Array {
     throw new ProtocolError('expiresAt out of uint64 range');
   }
   assertDifficulty(c.difficulty);
+  const purposeByte = CHALLENGE_PURPOSE_BYTE[c.purpose];
+  if (purposeByte === undefined) {
+    throw new ProtocolError('challenge purpose must be comment, reaction or poll');
+  }
 
-  const total = 1 + 2 + host.length + 2 + path.length + CHALLENGE_ID_BYTES + 8 + 1;
+  const total = 1 + 2 + host.length + 2 + path.length + CHALLENGE_ID_BYTES + 8 + 1 + 1;
   const out = new Uint8Array(total);
   const view = new DataView(out.buffer);
   let o = 0;
@@ -80,6 +100,8 @@ export function encodeCanonicalChallenge(c: ChallengeFields): Uint8Array {
   view.setBigUint64(o, c.expiresAt, false);
   o += 8;
   view.setUint8(o, c.difficulty);
+  o += 1;
+  view.setUint8(o, purposeByte);
   o += 1;
 
   if (o !== total) {

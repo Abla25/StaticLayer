@@ -159,9 +159,13 @@ statuses.
   `verifySession` (401) + `X-CSRF-Token` gate on PATCH/DELETE (403, constant-time
   compare against the session-bound 32-byte CSRF token).
 - **Widget** (`packages/widget`, built with esbuild): Vanilla JS, PoW mining in
-  a dedicated Web Worker (`pow-worker.js`), `textContent`-only rendering,
-  zero cookies/localStorage/analytics. Served at `/widget.js` and
-  `/pow-worker.js` (`Cache-Control: public, max-age=3600`).
+  a dedicated Web Worker (`pow-worker.js`), `textContent`-only rendering, no
+  cookies, no fingerprinting, no analytics. The only browser storage is the two
+  anonymous voter tokens in `localStorage` (`sl-comment-voter-token` for the
+  one-like-per-comment guard and `sl-voter-token` for the one-vote-per-browser
+  poll guard); the server stores only a SHA-256 hash (`voter_hash`) of each.
+  Served at `/widget.js` and `/pow-worker.js` (`Cache-Control: public,
+  max-age=3600`).
 - **Admin UI**: `/admin.html` + `/admin.js` with CSP
   `default-src 'self'; script-src 'self'; …; frame-ancestors 'none'`; CSRF token
   kept in JS memory only.

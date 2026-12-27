@@ -176,7 +176,7 @@ export async function handlePollChallenge(request: Request, env: Env): Promise<R
   let signature: Uint8Array;
   try {
     signature = await signChallenge(
-      { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt, difficulty },
+      { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt, difficulty, purpose: 'poll' },
       env.POW_SECRET,
     );
   } catch (err) {
@@ -289,14 +289,28 @@ export async function handlePollVote(request: Request, env: Env): Promise<Respon
 
   // Verify the challenge signature (host/article/difficulty/expiry are fixed).
   const ok = await verifyChallenge(
-    { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt: BigInt(expiresAt), difficulty },
+    { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt: BigInt(expiresAt), difficulty, purpose: 'poll' },
     signature,
     env.POW_SECRET,
   );
   if (!ok) return json({ error: 'invalid challenge signature' }, 400);
 
-  // Time gate (anti-bot, zero data): reject submissions faster than the gate.
   const nowSec = Math.floor(Date.now() / 1000);
+  // Expiry must be enforced for polls too: otherwise a signed poll challenge
+  // stays valid forever and can be replayed after used_challenges is purged.
+  if (expiresAt <= nowSec) {
+    return json({ error: 'challenge expired' }, 410);
+  }
+  // Difficulty must match the currently configured value.
+  const expectedDifficulty = settingNumber(
+    await readSettings(env.DB),
+    'pow_difficulty',
+    envNumber(env.POW_DIFFICULTY, DEFAULTS.POW_DIFFICULTY),
+  );
+  if (difficulty !== expectedDifficulty) {
+    return json({ error: 'unexpected difficulty' }, 400);
+  }
+  // Time gate (anti-bot, zero data): reject submissions faster than the gate.
   const gateRes = timeGateResponse(env, nowSec, expiresAt);
   if (gateRes) return gateRes;
 

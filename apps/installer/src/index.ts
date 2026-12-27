@@ -106,7 +106,9 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
-const oauthStates = new Map<string, number>(); // state -> expiresAt
+// state -> { sid: session that started the flow, expiresAt }. Binding the state
+// to the initiating session defeats OAuth login-CSRF / account confusion.
+const oauthStates = new Map<string, { sid: string; expiresAt: number }>();
 
 const SESSION_TTL_MS = 30 * 60 * 1000;
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
@@ -138,10 +140,30 @@ function json(res: ServerResponse, status: number, body: unknown): void {
   res.end(payload);
 }
 
+/** Escape untrusted text before interpolating it into HTML (never echo raw). */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Strict CSP + browser hardening for every HTML response of the installer. */
+const HTML_SECURITY_HEADERS: Record<string, string> = {
+  'content-security-policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'SAMEORIGIN',
+  'referrer-policy': 'no-referrer',
+};
+
 function html(res: ServerResponse, status: number, body: string): void {
   res.writeHead(status, {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
+    ...HTML_SECURITY_HEADERS,
   });
   res.end(body);
 }
@@ -164,6 +186,22 @@ function getSession(req: IncomingMessage): { id: string; session: Session } | nu
     return null;
   }
   return { id: sessionId, session };
+}
+
+/** POST endpoints require JSON (a cross-site HTML form cannot send it) and,
+ *  when a browser supplies Origin, it must match this host. */
+function isJsonRequest(req: IncomingMessage): boolean {
+  const ct = String(req.headers['content-type'] ?? '').toLowerCase();
+  return ct.startsWith('application/json');
+}
+function isSameOriginRequest(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true; // non-browser clients (tests, curl) send no Origin
+  try {
+    return new URL(String(origin)).host === String(req.headers.host ?? '');
+  } catch {
+    return false;
+  }
 }
 
 function requireJsonObject(body: string): Record<string, unknown> {
@@ -203,7 +241,13 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL): Promi
   /* ---------- static ---------- */
   const file = getStaticFile(url.pathname);
   if (file) {
-    res.writeHead(200, { 'content-type': file.contentType, 'cache-control': 'no-store' });
+    res.writeHead(200, {
+      'content-type': file.contentType,
+      'cache-control': 'no-store',
+      ...(file.contentType.startsWith('text/html')
+        ? HTML_SECURITY_HEADERS
+        : { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }),
+    });
     res.end(file.body);
     return;
   }
@@ -262,7 +306,7 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL): Promi
     }
     const session = got.session;
     const state = newSessionId();
-    oauthStates.set(state, Date.now() + OAUTH_STATE_TTL_MS);
+    oauthStates.set(state, { sid: got.id, expiresAt: Date.now() + OAUTH_STATE_TTL_MS });
     const authorizeUrl = buildAuthorizeUrl({
       clientId: requireEnv('STATICLAYER_CLIENT_ID'),
       redirectUri: requireEnv('STATICLAYER_REDIRECT_URI'),
@@ -276,13 +320,22 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL): Promi
     const state = url.searchParams.get('state') ?? '';
     const code = url.searchParams.get('code') ?? '';
     const error = url.searchParams.get('error');
-    const stateExp = oauthStates.get(state);
-    oauthStates.delete(state);
     if (error) {
-      html(res, 400, `<h1>Autorizzazione rifiutata</h1><p>${error}</p>`);
+      if (state) oauthStates.delete(state);
+      // Never reflect the raw OAuth error into HTML: it is attacker-controlled.
+      html(res, 400, `<h1>Autorizzazione rifiutata</h1><p>${escapeHtml(error)}</p>`);
       return;
     }
-    if (!stateExp || stateExp <= Date.now() || !code) {
+    // The state must have been issued to THIS session (check the session
+    // before exchanging the code; consume the state atomically).
+    const got = getSession(req);
+    const stateRecord = state ? oauthStates.get(state) : undefined;
+    if (state) oauthStates.delete(state);
+    if (!got) {
+      html(res, 401, '<h1>Sessione scaduta</h1><p>Accedi di nuovo.</p>');
+      return;
+    }
+    if (!stateRecord || stateRecord.expiresAt <= Date.now() || stateRecord.sid !== got.id || !code) {
       html(res, 400, '<h1>Stato OAuth non valido o scaduto</h1><p>Riprova.</p>');
       return;
     }
@@ -295,12 +348,7 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL): Promi
         code,
       });
     } catch (err) {
-      html(res, 502, `<h1>Token exchange fallito</h1><p>${(err as Error).message}</p>`);
-      return;
-    }
-    const got = getSession(req);
-    if (!got) {
-      html(res, 401, '<h1>Sessione scaduta</h1><p>Accedi di nuovo.</p>');
+      html(res, 502, `<h1>Token exchange fallito</h1><p>${escapeHtml((err as Error).message)}</p>`);
       return;
     }
     const session = got.session;
@@ -336,6 +384,10 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL): Promi
 
   /* ---------- API token connect (no OAuth needed) ---------- */
   if (url.pathname === '/api/token/connect' && req.method === 'POST') {
+    if (!isJsonRequest(req) || !isSameOriginRequest(req)) {
+      json(res, 403, { error: 'forbidden content-type or origin' });
+      return;
+    }
     const got = getSession(req);
     if (!got) {
       json(res, 401, { error: 'unauthorized — start the installer first' });
@@ -390,6 +442,10 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL): Promi
 
   /* ---------- deploy ---------- */
   if (url.pathname === '/api/deploy' && req.method === 'POST') {
+    if (!isJsonRequest(req) || !isSameOriginRequest(req)) {
+      json(res, 403, { error: 'forbidden content-type or origin' });
+      return;
+    }
     const got = getSession(req);
     if (!got || !got.session.accessToken) {
       json(res, 401, { error: 'unauthorized — connect your Cloudflare account first' });
@@ -494,8 +550,12 @@ const server = createServer((req, res) => {
 });
 
 const port = Number(env('PORT', '8788'));
-server.listen(port, () => {
-  console.log(`[installer] StaticLayer Web Installer on http://localhost:${port}`);
+// Bind to loopback by default. The installer holds Cloudflare credentials in
+// memory; it must not be reachable from the local network unless the operator
+// explicitly opts in with STATICLAYER_HOST.
+const host = env('STATICLAYER_HOST', '127.0.0.1');
+server.listen(port, host, () => {
+  console.log(`[installer] StaticLayer Web Installer on http://${host}:${port}`);
   console.log(`[installer] dev mode: ${process.env.STATICLAYER_DEV_MODE === '1' ? 'ON' : 'OFF'}`);
 });
 

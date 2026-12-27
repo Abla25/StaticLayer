@@ -45,7 +45,7 @@ widget.js                       Worker (runtime)          D1 (database)
 </code></pre>
 
         <div class="feature-row">
-          <div class="feature-tile"><span class="k">Privacy by default</span><h4>No cookies, no IP, no tracking</h4><p>The public widget stores nothing in the browser; the runtime never persists IPs or fingerprints.</p></div>
+          <div class="feature-tile"><span class="k">Privacy by default</span><h4>No cookies, no IP, no tracking</h4><p>The public widget sets no cookies; the runtime never persists IPs or fingerprints. The only browser storage is the anonymous like/vote token in localStorage (the Worker stores only its hash).</p></div>
           <div class="feature-tile"><span class="k">Anti-spam</span><h4>Cost, not identity</h4><p>Proof-of-Work + honeypot + a 3-second time gate. No CAPTCHA, no friction for readers.</p></div>
           <div class="feature-tile"><span class="k">Ownership</span><h4>BYOC</h4><p>Everything runs in <i>your</i> Cloudflare account — Worker, D1 database, secrets. No central platform.</p></div>
         </div>

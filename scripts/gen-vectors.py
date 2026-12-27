@@ -15,7 +15,8 @@ Canonical payload v1 (all integers BIG-ENDIAN):
 
 Canonical challenge (signed):
   version u8 | host_context_len u16 | host_context | article_path_len u16 |
-  article_path | challenge_id (32) | expires_at u64 | difficulty u8
+  article_path | challenge_id (32) | expires_at u64 | difficulty u8 |
+  purpose u8 (1=comment, 2=reaction, 3=poll)
 """
 import base64
 import hashlib
@@ -34,6 +35,7 @@ NONCE = 0x0102030405060708                 # 72623859790382856
 POW_SECRET = b"staticlayer-test-pow-secret"
 EXPIRES_AT = 1710000000
 DIFFICULTY = 16
+CHALLENGE_PURPOSE = 1  # comment (purpose is signed: prevents cross-endpoint replay)
 
 
 def enc_payload(nickname, body, nonce):
@@ -60,6 +62,7 @@ def enc_challenge():
     out += CHALLENGE_ID
     out += struct.pack(">Q", EXPIRES_AT)
     out += struct.pack(">B", DIFFICULTY)
+    out += struct.pack(">B", CHALLENGE_PURPOSE)
     return out
 
 

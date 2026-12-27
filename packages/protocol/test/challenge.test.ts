@@ -18,6 +18,7 @@ function challenge(overrides: Partial<Parameters<typeof encodeCanonicalChallenge
     challengeId: hexToBytes(A.challengeIdHex),
     expiresAt: BigInt(A.expiresAt),
     difficulty: A.difficulty,
+    purpose: 'comment' as const,
     ...overrides,
   };
 }
@@ -65,6 +66,8 @@ describe('signChallenge / verifyChallenge', () => {
       { difficulty: 0 }, // client tries to weaken difficulty
       { difficulty: 24 },
       { challengeId: hexToBytes('ff'.repeat(32)) },
+      { purpose: 'reaction' as const },
+      { purpose: 'poll' as const },
       { version: 2 },
     ];
     for (const tamper of tamperCases) {

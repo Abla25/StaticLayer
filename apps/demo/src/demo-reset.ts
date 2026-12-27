@@ -1,9 +1,11 @@
 /**
  * StaticLayer demo — daily data purge.
  *
- * The demo is a PUBLIC sandbox: every night (cron) ALL comments are deleted
- * except the fixed welcome comment, which is re-inserted if missing.
- * This guarantees the demo can never accumulate user data (privacy).
+ * The demo is a PUBLIC sandbox: every night (cron) ALL visitor-generated rows
+ * are deleted (comments except the fixed welcome comment, reactions, comment
+ * votes/likes, flags, polls and poll votes). The welcome comment is
+ * re-inserted if missing. This guarantees the demo cannot accumulate visitor
+ * data (privacy).
  */
 import type { D1Database } from '@cloudflare/workers-types';
 
@@ -25,12 +27,22 @@ export interface DemoResetResult {
 
 export async function demoDailyReset(
   db: D1Database,
-  nowSec: number = Math.floor(Date.now() / 1000),
+  _nowSec: number = Math.floor(Date.now() / 1000),
 ): Promise<DemoResetResult> {
+  // One atomic batch: wipe every visitor-generated table, then re-seed the
+  // fixed welcome comment. `used_challenges` (anti-replay, 24h) is left to the
+  // runtime cron; it holds no visitor content.
   const del = await db
     .prepare('DELETE FROM comments WHERE id != ?')
     .bind(DEMO_WELCOME.id)
     .run();
+  await db.batch([
+    db.prepare('DELETE FROM reactions'),
+    db.prepare('DELETE FROM comment_votes'),
+    db.prepare('DELETE FROM comment_flags'),
+    db.prepare('DELETE FROM poll_votes'),
+    db.prepare('DELETE FROM polls'),
+  ]);
   const ins = await db
     .prepare(
       'INSERT OR IGNORE INTO comments (id, article_path, nickname, body, status, created_at, challenge_id) VALUES (?, ?, ?, ?, ?, ?, ?)',

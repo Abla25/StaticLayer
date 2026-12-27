@@ -43,7 +43,10 @@
  *
  * Security invariants (non-negotiable):
  *   - comments and reactions are rendered with textContent ONLY (never innerHTML);
- *   - no cookies, no localStorage/sessionStorage, no fingerprinting, no analytics;
+ *   - no cookies, no sessionStorage, no fingerprinting, no analytics;
+ *   - the only browser storage is the two anonymous voter tokens in localStorage
+ *     (sl-comment-voter-token / sl-voter-token) for the one-like / one-vote-per-browser
+ *     guard; they are sent to the operator's own endpoint, which stores only their hash;
  *   - no external requests of any kind (avatars are local initials);
  *   - PoW mining runs in a dedicated Web Worker (pow-worker.js).
  *
@@ -583,9 +586,9 @@
     var reactBtns = {}, reactBusy = false;
     var sortSelect = null;
     var loadedOnce = false;
-    // Anonymous voter token for comment likes — lives only in the visitor's
-    // browser (localStorage), never sent to us except as a signed proof, and
-    // only its hash is stored (same pattern as poll single-vote).
+    // Anonymous voter token for comment likes — stored in the visitor's browser
+    // (localStorage) and sent to the operator's endpoint with vote/load requests;
+    // only its hash is stored server-side (same pattern as poll single-vote).
     var commentVoterKey = 'sl-comment-voter-token';
     var commentVoterToken = null;
     try { commentVoterToken = localStorage.getItem(commentVoterKey); } catch (e) { commentVoterToken = null; }
@@ -1231,8 +1234,9 @@
 
     /* -------- standalone poll (data-poll-id) -------- */
     function initPoll() {
-      // Anonymous voter token — ONLY used for single-vote polls, lives only in
-      // the visitor's browser (no cookies, no personal data, never sent to us).
+      // Anonymous voter token — ONLY used for single-vote polls; stored in the
+      // visitor's browser (localStorage), sent to the operator's endpoint for
+      // verification; only its hash is stored server-side (no cookies, no IP).
       var voterKey = 'sl-voter-token';
       var voterToken = null;
       try { voterToken = localStorage.getItem(voterKey); } catch (e) { voterToken = null; }

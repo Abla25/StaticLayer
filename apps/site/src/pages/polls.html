@@ -79,7 +79,7 @@
           <li><b>Proof-of-Work + atomic anti-replay</b> — every vote (single or multi) solves one signed, single-use challenge.</li>
           <li><b>Honeypot + time gate</b> apply to polls too — same zero-data anti-bot layer as comments.</li>
           <li><b>Anonymous by design</b> — a vote stores only {poll, option, timestamp}. No IP, no cookie, no identity.</li>
-          <li><b>The guard is a hash, not an identity</b> — with “one vote per browser”, only an SHA-256 of an anonymous token is stored; the token itself never leaves the visitor's browser.</li>
+          <li><b>The guard is a hash, not an identity</b> — with “one vote per browser”, the widget stores an anonymous token in the visitor's browser (localStorage) and sends it to your Worker; only an SHA-256 hash of it is stored with the vote, never the raw token.</li>
           <li><b>Honest limit</b> — clearing browser storage resets the guard; like every anonymous poll, “one person = one vote” cannot be guaranteed without identity.</li>
         </ul>
       </article>

@@ -57,25 +57,29 @@ interface Props {
   radius?: string;
   maxWidth?: string;
 }
-const { endpoint, articlePath, reactions, pollId, pollStyle, pollResults, sort, reactionsPosition, lang, theme, accent, radius, maxWidth } = Astro.props;
-const attrs = [
-  'data-staticlayer',
-  `data-endpoint="${endpoint}"`,
-  articlePath && `data-article-path="${articlePath}"`,
-  reactions && `data-reactions="${reactions}"`,
-  pollId && `data-poll-id="${pollId}"`,
-  pollStyle && `data-poll-style="${pollStyle}"`,
-  pollResults && `data-poll-results="${pollResults}"`,
-  sort && `data-comments-sort="${sort}"`,
-  reactionsPosition && `data-reactions-position="${reactionsPosition}"`,
-  lang && lang !== 'auto' && `data-lang="${lang}"`,
-  theme && theme !== 'auto' && `data-theme="${theme}"`,
-  accent && `data-accent="${accent}"`,
-  radius && `data-radius="${radius}"`,
-  maxWidth && `data-max-width="${maxWidth}"`,
-].filter(Boolean).join(' ');
+const { endpoint, articlePath, reactions, pollId, pollStyle, pollResults, sort, reactionsPosition, lang, theme, accent, accent2, radius, maxWidth } = Astro.props;
+// Pass props as attributes with object spread: Astro escapes attribute values.
+// Never concatenate props into raw HTML (set:html bypasses escaping).
+const rawAttrs = {
+  'data-staticlayer': '',
+  'data-endpoint': endpoint,
+  'data-article-path': articlePath,
+  'data-reactions': reactions,
+  'data-poll-id': pollId,
+  'data-poll-style': pollStyle,
+  'data-poll-results': pollResults,
+  'data-comments-sort': sort,
+  'data-reactions-position': reactionsPosition,
+  'data-lang': lang && lang !== 'auto' ? lang : undefined,
+  'data-theme': theme && theme !== 'auto' ? theme : undefined,
+  'data-accent': accent,
+  'data-accent-2': accent2,
+  'data-radius': radius,
+  'data-max-width': maxWidth,
+};
+const attrs = Object.fromEntries(Object.entries(rawAttrs).filter(([, v]) => v != null));
 ---
-<div set:html={`<div ${attrs}></div>`} />
+<div {...attrs}></div>
 <script src={`${endpoint}/widget.js`} defer />
 ```
 
@@ -199,17 +203,19 @@ function attrs(p) {
 ```html
 <!-- integrations/hugo/comments.html -->
 <!-- Usage: {{ partial "comments.html" (dict "endpoint" "https://comments.example.com" "reactions" "👍,❤️,🎉") }} -->
-{{ $attrs := slice "data-staticlayer" }}
-{{ $attrs = $attrs | append (printf "data-endpoint=\"%s\"" .endpoint) }}
-{{ with .articlePath }}{{ $attrs = $attrs | append (printf "data-article-path=\"%s\"" .) }}{{ end }}
-{{ with .reactions }}{{ $attrs = $attrs | append (printf "data-reactions=\"%s\"" .) }}{{ end }}
-{{ with .pollId }}{{ $attrs = $attrs | append (printf "data-poll-id=\"%s\"" .) }}{{ end }}
-{{ with .sort }}{{ $attrs = $attrs | append (printf "data-comments-sort=\"%s\"" .) }}{{ end }}
-{{ with .reactionsPosition }}{{ $attrs = $attrs | append (printf "data-reactions-position=\"%s\"" .) }}{{ end }}
-{{ with .lang }}{{ if ne . "auto" }}{{ $attrs = $attrs | append (printf "data-lang=\"%s\"" .) }}{{ end }}{{ end }}
-{{ with .theme }}{{ if ne . "auto" }}{{ $attrs = $attrs | append (printf "data-theme=\"%s\"" .) }}{{ end }}{{ end }}
-{{ with .accent }}{{ $attrs = $attrs | append (printf "data-accent=\"%s\"" .) }}{{ end }}
-<div {{ delimit $attrs " " }}></div>
+<!-- Attribute values are escaped by Go's html/template attribute escaping. -->
+<div data-staticlayer
+  data-endpoint="{{ .endpoint }}"
+  {{ with .articlePath }}data-article-path="{{ . }}"{{ end }}
+  {{ with .reactions }}data-reactions="{{ . }}"{{ end }}
+  {{ with .pollId }}data-poll-id="{{ . }}"{{ end }}
+  {{ with .sort }}data-comments-sort="{{ . }}"{{ end }}
+  {{ with .reactionsPosition }}data-reactions-position="{{ . }}"{{ end }}
+  {{ with .lang }}{{ if ne . "auto" }}data-lang="{{ . }}"{{ end }}{{ end }}
+  {{ with .theme }}{{ if ne . "auto" }}data-theme="{{ . }}"{{ end }}{{ end }}
+  {{ with .accent }}data-accent="{{ . }}"{{ end }}
+  {{ with .accent2 }}data-accent-2="{{ . }}"{{ end }}
+></div>
 <script src="{{ .endpoint }}/widget.js" defer></script>
 ```
 
@@ -218,13 +224,15 @@ function attrs(p) {
 ```html
 <!-- integrations/jekyll/comments.html -->
 <!-- Usage: {% include comments.html endpoint="https://comments.example.com" reactions="👍,❤️,🎉" %} -->
-{% assign attrs = "data-staticlayer" %}
-{% assign attrs = attrs | append: ' data-endpoint="' | append: include.endpoint | append: '"' %}
-{% if include.articlePath %}{% assign attrs = attrs | append: ' data-article-path="' | append: include.articlePath | append: '"' %}{% endif %}
-{% if include.reactions %}{% assign attrs = attrs | append: ' data-reactions="' | append: include.reactions | append: '"' %}{% endif %}
-{% if include.pollId %}{% assign attrs = attrs | append: ' data-poll-id="' | append: include.pollId | append: '"' %}{% endif %}
-{% if include.sort %}{% assign attrs = attrs | append: ' data-comments-sort="' | append: include.sort | append: '"' %}{% endif %}
-{% if include.reactionsPosition %}{% assign attrs = attrs | append: ' data-reactions-position="' | append: include.reactionsPosition | append: '"' %}{% endif %}
-<div {{ attrs }}></div>
-<script src="{{ include.endpoint }}/widget.js" defer></script>
+<!-- Attribute values are escaped with the Liquid `escape` filter. -->
+<div data-staticlayer
+  data-endpoint="{{ include.endpoint | escape }}"
+  {% if include.articlePath %}data-article-path="{{ include.articlePath | escape }}"{% endif %}
+  {% if include.reactions %}data-reactions="{{ include.reactions | escape }}"{% endif %}
+  {% if include.pollId %}data-poll-id="{{ include.pollId | escape }}"{% endif %}
+  {% if include.sort %}data-comments-sort="{{ include.sort | escape }}"{% endif %}
+  {% if include.reactionsPosition %}data-reactions-position="{{ include.reactionsPosition | escape }}"{% endif %}
+  {% if include.accent %}data-accent="{{ include.accent | escape }}"{% endif %}
+></div>
+<script src="{{ include.endpoint | escape }}/widget.js" defer></script>
 ```

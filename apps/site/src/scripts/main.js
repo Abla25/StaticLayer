@@ -52,12 +52,12 @@
     visitor: {
       title: 'Visitor',
       text: 'Renders the widget and submits a plain-text comment. No account, no email, no tracking identifiers. The browser never sees any secret.',
-      not: 'Nothing is stored about the visitor; no fingerprint, no cookie, no persistent ID.',
+      not: 'No fingerprint, no cookie, no cross-site ID. For the one-like / one-vote-per-browser guard, an anonymous token is kept in localStorage and only its hash reaches your database.',
     },
     widget: {
       title: 'Widget',
       text: 'Fetches a signed challenge, runs the Proof-of-Work in a Web Worker (UI stays responsive), then POSTs the proof with the comment.',
-      not: 'No cookies, no localStorage, no analytics. All code is public and inspectable.',
+      not: 'No cookies, no analytics, no third-party requests. localStorage holds only the anonymous like/vote token. All code is public and inspectable.',
     },
     worker: {
       title: 'Cloudflare Worker',

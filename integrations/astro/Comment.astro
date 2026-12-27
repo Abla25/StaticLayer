@@ -2,6 +2,10 @@
 // StaticLayer — Astro component.
 // Usage:
 //   <Comment endpoint="https://comments.example.com" reactions="👍,❤️,🎉" />
+//
+// Attribute values are passed through Astro's own attribute escaping (object
+// spread); we never concatenate props into raw HTML. This prevents attribute
+// injection / DOM XSS when a prop comes from a CMS, route param or frontmatter.
 interface Props {
   endpoint: string;
   articlePath?: string;
@@ -34,25 +38,26 @@ const {
   radius,
   maxWidth,
 } = Astro.props;
-const attrs = [
-  'data-staticlayer',
-  `data-endpoint="${endpoint}"`,
-  articlePath && `data-article-path="${articlePath}"`,
-  reactions && `data-reactions="${reactions}"`,
-  pollId && `data-poll-id="${pollId}"`,
-  pollStyle && `data-poll-style="${pollStyle}"`,
-  pollResults && `data-poll-results="${pollResults}"`,
-  sort && `data-comments-sort="${sort}"`,
-  reactionsPosition && `data-reactions-position="${reactionsPosition}"`,
-  lang && lang !== 'auto' && `data-lang="${lang}"`,
-  theme && theme !== 'auto' && `data-theme="${theme}"`,
-  accent && `data-accent="${accent}"`,
-  accent2 && `data-accent-2="${accent2}"`,
-  radius && `data-radius="${radius}"`,
-  maxWidth && `data-max-width="${maxWidth}"`,
-]
-  .filter(Boolean)
-  .join(' ');
+const rawAttrs: Record<string, string | undefined> = {
+  'data-staticlayer': '',
+  'data-endpoint': endpoint,
+  'data-article-path': articlePath,
+  'data-reactions': reactions,
+  'data-poll-id': pollId,
+  'data-poll-style': pollStyle,
+  'data-poll-results': pollResults,
+  'data-comments-sort': sort,
+  'data-reactions-position': reactionsPosition,
+  'data-lang': lang && lang !== 'auto' ? lang : undefined,
+  'data-theme': theme && theme !== 'auto' ? theme : undefined,
+  'data-accent': accent,
+  'data-accent-2': accent2,
+  'data-radius': radius,
+  'data-max-width': maxWidth,
+};
+const attrs = Object.fromEntries(
+  Object.entries(rawAttrs).filter(([, value]) => value !== undefined && value !== null),
+);
 ---
-<div set:html={`<div ${attrs}></div>`} />
-<script src={`${endpoint}/widget.js`} defer />
+<div {...attrs}></div>
+<script src={`${endpoint}/widget.js`} defer></script>

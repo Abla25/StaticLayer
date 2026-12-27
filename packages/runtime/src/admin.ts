@@ -32,6 +32,12 @@ export async function handleAdminLogin(request: Request, env: Env): Promise<Resp
   const limited = await applyRateLimit(env.RATE_LIMITER, 'login');
   if (limited) return limited;
 
+  // Fail closed: a deployment without ADMIN_SECRET must never accept the empty
+  // string as a valid password.
+  if (typeof env.ADMIN_SECRET !== 'string' || env.ADMIN_SECRET.trim().length === 0) {
+    return json({ error: 'admin login is not configured (ADMIN_SECRET is missing)' }, 503);
+  }
+
   const read = await readJsonBody(request, 4096);
   if (!read.ok) {
     return json({ error: read.status === 413 ? 'request too large' : 'invalid JSON body' }, read.status);

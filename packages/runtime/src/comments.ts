@@ -170,6 +170,7 @@ export async function handleSubmitComment(request: Request, env: Env): Promise<R
     challengeId,
     expiresAt: BigInt(expiresAt),
     difficulty,
+    purpose: 'comment',
   };
   if (!(await verifyChallenge(challenge, signature, env.POW_SECRET))) {
     return json({ error: 'invalid challenge signature' }, 400);
@@ -371,13 +372,27 @@ export async function handleFlagComment(request: Request, env: Env): Promise<Res
   }
 
   const ok = await verifyChallenge(
-    { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt: BigInt(expiresAt), difficulty },
+    { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt: BigInt(expiresAt), difficulty, purpose: 'comment' },
     signature,
     env.POW_SECRET,
   );
   if (!ok) return json({ error: 'invalid challenge signature' }, 400);
 
   const nowSec = Math.floor(Date.now() / 1000);
+  // Every action must enforce expiry; a signed challenge for another purpose
+  // (e.g. reactions/polls) is rejected above by the purpose byte.
+  if (expiresAt <= nowSec) {
+    return json({ error: 'challenge expired' }, 410);
+  }
+  // Difficulty must match the currently configured value (as for comments).
+  const expectedDifficulty = settingNumber(
+    (await readSettings(env.DB)),
+    'pow_difficulty',
+    envNumber(env.POW_DIFFICULTY, DEFAULTS.POW_DIFFICULTY),
+  );
+  if (difficulty !== expectedDifficulty) {
+    return json({ error: 'unexpected difficulty' }, 400);
+  }
   const gateRes = timeGateResponse(env, nowSec, expiresAt);
   if (gateRes) return gateRes;
 
@@ -479,13 +494,27 @@ export async function handleVoteComment(request: Request, env: Env): Promise<Res
   }
 
   const ok = await verifyChallenge(
-    { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt: BigInt(expiresAt), difficulty },
+    { version: PROTOCOL_VERSION, hostContext, articlePath, challengeId, expiresAt: BigInt(expiresAt), difficulty, purpose: 'comment' },
     signature,
     env.POW_SECRET,
   );
   if (!ok) return json({ error: 'invalid challenge signature' }, 400);
 
   const nowSec = Math.floor(Date.now() / 1000);
+  // Every action must enforce expiry; a signed challenge for another purpose
+  // (e.g. reactions/polls) is rejected above by the purpose byte.
+  if (expiresAt <= nowSec) {
+    return json({ error: 'challenge expired' }, 410);
+  }
+  // Difficulty must match the currently configured value (as for comments).
+  const expectedDifficulty = settingNumber(
+    (await readSettings(env.DB)),
+    'pow_difficulty',
+    envNumber(env.POW_DIFFICULTY, DEFAULTS.POW_DIFFICULTY),
+  );
+  if (difficulty !== expectedDifficulty) {
+    return json({ error: 'unexpected difficulty' }, 400);
+  }
   const gateRes = timeGateResponse(env, nowSec, expiresAt);
   if (gateRes) return gateRes;
 
